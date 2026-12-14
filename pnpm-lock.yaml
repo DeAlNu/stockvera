@@ -1,0 +1,36 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .: {}
+
+  apps/backoffice:
+    dependencies:
+      '@stockvera/design-tokens':
+        specifier: workspace:*
+        version: link:../../packages/design-tokens
+      '@stockvera/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
+
+  apps/pos:
+    dependencies:
+      '@stockvera/design-tokens':
+        specifier: workspace:*
+        version: link:../../packages/design-tokens
+      '@stockvera/escpos':
+        specifier: workspace:*
+        version: link:../../packages/escpos
+      '@stockvera/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
+
+  packages/design-tokens: {}
+
+  packages/escpos: {}
+
+  packages/i18n: {}

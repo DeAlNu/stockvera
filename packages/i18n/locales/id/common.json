@@ -1,0 +1,57 @@
+{
+  "brand": {
+    "name": "Stockvera",
+    "tagline": "Setiap unit tercatat pasti. Dari gudang ke kasir, selalu sinkron."
+  },
+  "nav": {
+    "dashboard": "Dasbor",
+    "catalog": "Katalog & Satuan",
+    "wms": "Gudang (WMS)",
+    "pos": "Kasir (POS)",
+    "reports": "Laporan & Pajak",
+    "billing": "Paket & Langganan",
+    "settings": "Pengaturan"
+  },
+  "pos": {
+    "status": {
+      "online": "ONLINE",
+      "syncing": "MENYINKRONKAN",
+      "offline": "OFFLINE"
+    },
+    "actions": {
+      "pay": "Bayar Sekarang (F8)",
+      "hold": "Tahan Keranjang (F4)",
+      "switchUnit": "Ganti Satuan (F3)",
+      "returnVoid": "Retur / Void (F9)"
+    },
+    "shift": {
+      "open": "Buka Shift",
+      "blindClose": "Tutup Shift (Hitung Buta)"
+    }
+  },
+  "wms": {
+    "status": {
+      "draft": "Draf",
+      "approved": "Disetujui",
+      "inTransit": "Dalam Perjalanan",
+      "partiallyReceived": "Diterima Sebagian",
+      "received": "Diterima",
+      "disputed": "Selisih / Sengketa"
+    },
+    "actions": {
+      "goodsReceipt": "Penerimaan Barang",
+      "stockTransfer": "Mutasi Stok",
+      "stockOpname": "Stock Opname"
+    }
+  },
+  "billing": {
+    "tiers": {
+      "starterFree": "Starter (Gratis Selamanya)",
+      "posPro": "POS Pro",
+      "wmsPro": "WMS Pro",
+      "unifiedBusiness": "Unified Business",
+      "enterprise": "Enterprise"
+    },
+    "trialBanner": "Uji Coba 14 Hari Unified Business sedang aktif"
+  }
+}

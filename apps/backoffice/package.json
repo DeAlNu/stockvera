@@ -1,0 +1,10 @@
+{
+  "name": "@stockvera/backoffice",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Stockvera Backoffice & WMS Web Portal (Next.js 15 App Router — Phase 1/2 target)",
+  "dependencies": {
+    "@stockvera/design-tokens": "workspace:*",
+    "@stockvera/i18n": "workspace:*"
+  }
+}

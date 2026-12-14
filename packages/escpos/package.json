@@ -1,0 +1,8 @@
+{
+  "name": "@stockvera/escpos",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/commands.ts",
+  "description": "Shared ESC/POS byte command builders for 58mm and 80mm thermal printers"
+}

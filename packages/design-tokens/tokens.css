@@ -1,0 +1,39 @@
+/* Stockvera Design Tokens v1.0 — Light, Dark & High-Contrast POS Modes */
+:root {
+  /* Brand & Semantic Accents */
+  --sv-primary: #1D4ED8;
+  --sv-primary-oklch: oklch(0.51 0.21 262);
+  --sv-primary-hover: #1E40AF;
+  --sv-emerald: #059669;
+  --sv-emerald-oklch: oklch(0.60 0.15 163);
+  --sv-amber: #D97706;
+  --sv-amber-oklch: oklch(0.67 0.16 65);
+  --sv-crimson: #DC2626;
+  --sv-crimson-oklch: oklch(0.58 0.22 27);
+
+  /* Light Surfaces & Text */
+  --sv-canvas: #F8FAFC;
+  --sv-surface: #FFFFFF;
+  --sv-text-primary: #0F172A;
+  --sv-text-muted: #475569;
+  --sv-border: #E2E8F0;
+}
+
+[data-theme="dark"] {
+  --sv-primary: #3B82F6;
+  --sv-primary-hover: #60A5FA;
+  --sv-emerald: #10B981;
+  --sv-amber: #F59E0B;
+  --sv-crimson: #EF4444;
+
+  --sv-canvas: #0B1120;
+  --sv-surface: #111827;
+  --sv-text-primary: #F8FAFC;
+  --sv-text-muted: #94A3B8;
+  --sv-border: #1E293B;
+}
+
+.numeric-cell {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "cv05" 1;
+}

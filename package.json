@@ -1,0 +1,15 @@
+{
+  "name": "stockvera-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Stockvera — Composable Multi-Tenant WMS & Offline-First POS SaaS",
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "i18n:verify": "node packages/i18n/verify-parity.mjs",
+    "dev:infra:up": "powershell -ExecutionPolicy Bypass -File scripts/dev-infra.ps1 up",
+    "dev:infra:down": "powershell -ExecutionPolicy Bypass -File scripts/dev-infra.ps1 down",
+    "dev:infra:status": "powershell -ExecutionPolicy Bypass -File scripts/dev-infra.ps1 status",
+    "dev:api": "cd apps/api && go run ./cmd/server",
+    "test:api": "cd apps/api && go test -v ./..."
+  }
+}

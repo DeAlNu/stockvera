@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 56" width="280" height="56" role="img" aria-label="Stockvera Logo Light">
+  <title>Stockvera — Light Mode Horizontal Lockup</title>
+  <!-- Grid-aligned Interlocking Sync-Cube Mark (48x48 centered at y=4) -->
+  <g transform="translate(4, 4)">
+    <!-- Outer Ledger Container (Hexagon / Isometric Crate Silhouette) -->
+    <path d="M24 2L43 13V35L24 46L5 35V13L24 2Z" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2.5" stroke-linejoin="round"/>
+    <!-- Upper-Left Warehouse Block (Ledger Cobalt) -->
+    <path d="M12 17L24 10L36 17L24 24L12 17Z" fill="#1D4ED8"/>
+    <!-- Left Vertical Pillar (Warehouse Spine) -->
+    <path d="M12 21V31L22 37V27L12 21Z" fill="#1E40AF"/>
+    <!-- Right Sync Arrow / POS Counter Flow (Sync Emerald) -->
+    <path d="M26 27V37L36 31V21L26 27Z" fill="#059669"/>
+    <!-- Precision Sync Notch -->
+    <circle cx="24" cy="24" r="2.2" fill="#FFFFFF"/>
+  </g>
+  <!-- Wordmark -->
+  <text x="64" y="36" font-family="'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif" font-size="28" font-weight="700" letter-spacing="-0.6" fill="#0F172A">Stock<tspan fill="#1D4ED8">vera</tspan></text>
+</svg>

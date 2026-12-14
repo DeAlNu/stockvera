@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 56" width="280" height="56" role="img" aria-label="Stockvera Logo Dark">
+  <title>Stockvera — Dark Mode Horizontal Lockup</title>
+  <rect width="280" height="56" rx="10" fill="#0B1120"/>
+  <g transform="translate(8, 4)">
+    <path d="M24 2L43 13V35L24 46L5 35V13L24 2Z" fill="#172554" stroke="#3B82F6" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M12 17L24 10L36 17L24 24L12 17Z" fill="#3B82F6"/>
+    <path d="M12 21V31L22 37V27L12 21Z" fill="#60A5FA"/>
+    <path d="M26 27V37L36 31V21L26 27Z" fill="#10B981"/>
+    <circle cx="24" cy="24" r="2.2" fill="#0B1120"/>
+  </g>
+  <text x="68" y="36" font-family="'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif" font-size="28" font-weight="700" letter-spacing="-0.6" fill="#F8FAFC">Stock<tspan fill="#60A5FA">vera</tspan></text>
+</svg>

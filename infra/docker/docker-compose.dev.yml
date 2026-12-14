@@ -1,0 +1,38 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: stockvera-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: stockvera_admin
+      POSTGRES_PASSWORD: stockvera_admin_dev_pw
+      POSTGRES_DB: stockvera_dev
+      TZ: UTC
+    ports:
+      - "${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - stockvera_pg_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/01-init-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stockvera_admin -d stockvera_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: stockvera-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - stockvera_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  stockvera_pg_data:
+  stockvera_redis_data:

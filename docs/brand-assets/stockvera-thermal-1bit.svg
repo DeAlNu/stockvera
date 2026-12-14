@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 80" width="384" height="80" role="img" aria-label="Stockvera Thermal Receipt 1-Bit Logo">
+  <title>Stockvera — 1-Bit Monochrome Thermal ESC/POS Receipt Logo (384px for 58mm)</title>
+  <!-- Pure #FFFFFF background + pure #000000 high-stroke geometry for crisp thermal printing -->
+  <rect width="384" height="80" fill="#FFFFFF"/>
+  <g transform="translate(16, 12)">
+    <!-- Bold 4px stroke outer hex for 203 DPI thermal head clarity -->
+    <path d="M28 2L52 16V40L28 54L4 40V16L28 2Z" fill="none" stroke="#000000" stroke-width="4" stroke-linejoin="round"/>
+    <!-- Solid top diamond -->
+    <path d="M14 20L28 12L42 20L28 28L14 20Z" fill="#000000"/>
+    <!-- Left solid bar -->
+    <path d="M14 25V37L25 43V31L14 25Z" fill="#000000"/>
+    <!-- Right hollow thick-stroke bar (distinct contrast in 1-bit) -->
+    <path d="M31 31V43L42 37V25L31 31Z" fill="none" stroke="#000000" stroke-width="3.5" stroke-linejoin="round"/>
+  </g>
+  <text x="84" y="51" font-family="'Plus Jakarta Sans', 'Inter', Arial, sans-serif" font-size="36" font-weight="800" letter-spacing="-0.5" fill="#000000">STOCKVERA</text>
+</svg>

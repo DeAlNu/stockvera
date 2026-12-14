@@ -1,0 +1,11 @@
+{
+  "name": "@stockvera/pos",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Stockvera Offline-First POS PWA (Next.js 15 + Dexie.js + Serwist — Phase 3 target)",
+  "dependencies": {
+    "@stockvera/design-tokens": "workspace:*",
+    "@stockvera/escpos": "workspace:*",
+    "@stockvera/i18n": "workspace:*"
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "brand": {
+    "name": "Stockvera",
+    "tagline": "Every unit accounted for. Warehouse to counter, always in sync."
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "catalog": "Catalog & Units",
+    "wms": "Warehouse (WMS)",
+    "pos": "Point of Sale",
+    "reports": "Reports & Tax",
+    "billing": "Plan & Billing",
+    "settings": "Settings"
+  },
+  "pos": {
+    "status": {
+      "online": "ONLINE",
+      "syncing": "SYNCING",
+      "offline": "OFFLINE"
+    },
+    "actions": {
+      "pay": "Pay Now (F8)",
+      "hold": "Hold Cart (F4)",
+      "switchUnit": "Switch Unit (F3)",
+      "returnVoid": "Return / Void (F9)"
+    },
+    "shift": {
+      "open": "Open Shift",
+      "blindClose": "Blind Close Shift"
+    }
+  },
+  "wms": {
+    "status": {
+      "draft": "Draft",
+      "approved": "Approved",
+      "inTransit": "In Transit",
+      "partiallyReceived": "Partially Received",
+      "received": "Received",
+      "disputed": "Disputed"
+    },
+    "actions": {
+      "goodsReceipt": "Goods Receipt",
+      "stockTransfer": "Stock Transfer",
+      "stockOpname": "Cycle Count / Stocktake"
+    }
+  },
+  "billing": {
+    "tiers": {
+      "starterFree": "Starter (Free Forever)",
+      "posPro": "POS Pro",
+      "wmsPro": "WMS Pro",
+      "unifiedBusiness": "Unified Business",
+      "enterprise": "Enterprise"
+    },
+    "trialBanner": "14-Day Unified Business Trial active"
+  }
+}

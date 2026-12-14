@@ -1,0 +1,6 @@
+{
+  "name": "@stockvera/design-tokens",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Stockvera official color tokens (HEX + OKLCH) and tabular typography helpers"
+}
