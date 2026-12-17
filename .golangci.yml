@@ -1,0 +1,23 @@
+version: "2"
+linters:
+  enable:
+    - depguard
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+  settings:
+    depguard:
+      rules:
+        isolate-wms-from-pos:
+          files:
+            - "**/internal/wms/**"
+          deny:
+            - pkg: "github.com/DeAlNu/stockvera/apps/api/internal/pos"
+              desc: "wms module must never import pos directly; go through core/inventory or outbox events"
+        isolate-pos-from-wms:
+          files:
+            - "**/internal/pos/**"
+          deny:
+            - pkg: "github.com/DeAlNu/stockvera/apps/api/internal/wms"
+              desc: "pos module must never import wms directly; go through core/inventory or outbox events"

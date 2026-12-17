@@ -1,0 +1,32 @@
+import type { Metadata } from "next";
+import { Geist, Inter, JetBrains_Mono, Plus_Jakarta_Sans, IBM_Plex_Sans } from "next/font/google";
+import "@stockvera/design-tokens/tokens.css";
+import "./globals.css";
+
+const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
+const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
+const plusJakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta" });
+const ibmPlex = IBM_Plex_Sans({ subsets: ["latin"], variable: "--font-ibm", weight: ["400", "500", "600", "700"] });
+
+export const metadata: Metadata = {
+  title: "Stockvera POS | Offline-First Cashier Terminal",
+  description: "Offline-First POS PWA powered by IndexedDB and Spatial Glass",
+};
+
+export default function PosRootLayout({ children }: { children: React.ReactNode }) {
+  const fontVars = `${geist.variable} ${jetbrainsMono.variable} ${inter.variable} ${plusJakarta.variable} ${ibmPlex.variable}`;
+
+  return (
+    <html
+      lang="en"
+      data-theme="pearl"
+      data-glass="balanced"
+      data-shell="floating_rail"
+      data-font="geist"
+      className={fontVars}
+    >
+      <body>{children}</body>
+    </html>
+  );
+}

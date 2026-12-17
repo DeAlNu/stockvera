@@ -1,6 +1,10 @@
 {
   "name": "@stockvera/design-tokens",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Stockvera official color tokens (HEX + OKLCH) and tabular typography helpers"
+  "description": "Stockvera Spatial Glass design tokens, presets, and WCAG guardrails",
+  "exports": {
+    "./tokens.css": "./tokens.css",
+    "./wcag-guardrail": "./wcag-guardrail.ts"
+  }
 }

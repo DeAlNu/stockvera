@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "description": "Bilingual dictionary (en default + id built-in) and key-parity validator for Stockvera",
+  "exports": {
+    "./locales/en/common.json": "./locales/en/common.json",
+    "./locales/id/common.json": "./locales/id/common.json"
+  },
   "scripts": {
     "verify": "node verify-parity.mjs"
   }

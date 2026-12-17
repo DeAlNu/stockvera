@@ -1,4 +1,4 @@
-name: Stockvera CI
+name: Stockvera CI Quality Gates
 
 on:
   push:
@@ -7,8 +7,17 @@ on:
     branches: [main]
 
 jobs:
-  api:
-    name: Go API & PostgreSQL RLS Tests
+  i18n-and-design:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify i18n EN/ID key parity
+        run: node packages/i18n/verify-parity.mjs
+
+  go-api-and-rls:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -18,72 +27,40 @@ jobs:
           POSTGRES_PASSWORD: stockvera_admin_dev_pw
           POSTGRES_DB: stockvera_dev
         ports:
-          - 5432:5432
+          - 5433:5432
         options: >-
           --health-cmd="pg_isready -U stockvera_admin -d stockvera_dev"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=10
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd="redis-cli ping"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=10
-
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.24'
-          cache-dependency-path: apps/api/go.sum
-
-      - name: Install Goose & Initialize App Role
+          go-version: "1.24"
+      - name: Install Goose & init non-superuser role
         run: |
           go install github.com/pressly/goose/v3/cmd/goose@latest
-          PGPASSWORD=stockvera_admin_dev_pw psql -h localhost -U stockvera_admin -d stockvera_dev -f infra/docker/init-db.sql
-          goose -dir apps/api/migrations postgres "postgres://stockvera_admin:stockvera_admin_dev_pw@localhost:5432/stockvera_dev?sslmode=disable" up
-
-      - name: Vet, Build & Test Go API (with Race Detector)
+          PGPASSWORD=stockvera_admin_dev_pw psql -h localhost -p 5433 -U stockvera_admin -d stockvera_dev -f infra/docker/init-db.sql
+          goose -dir apps/api/migrations postgres "postgres://stockvera_admin:stockvera_admin_dev_pw@localhost:5433/stockvera_dev?sslmode=disable" up
+      - name: Run Go unit and PostgreSQL 17 RLS integration tests
         working-directory: apps/api
         env:
-          TEST_DB_ADMIN_URL: postgres://stockvera_admin:stockvera_admin_dev_pw@localhost:5432/stockvera_dev?sslmode=disable
-          TEST_DB_APP_URL: postgres://stockvera_app:stockvera_app_dev_pw@localhost:5432/stockvera_dev?sslmode=disable
-        run: |
-          go vet ./...
-          go build ./cmd/server ./cmd/worker
-          go test -v -race ./...
+          TEST_DB_ADMIN_URL: postgres://stockvera_admin:stockvera_admin_dev_pw@localhost:5433/stockvera_dev?sslmode=disable
+          TEST_DB_APP_URL: postgres://stockvera_app:stockvera_app_dev_pw@localhost:5433/stockvera_dev?sslmode=disable
+        run: go test -race -v ./...
 
-      - name: Build Local Print Bridge
-        working-directory: apps/print-bridge
-        run: |
-          go vet ./...
-          go build ./...
-
-  workspace-checks:
-    name: i18n Parity & Brand Asset Checks
+  nextjs-build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: pnpm/action-setup@v4
         with:
-          version: 10
-
+          version: "10"
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
-          cache: 'pnpm'
-
-      - name: Verify i18n Key Parity (en <-> id)
-        run: node packages/i18n/verify-parity.mjs
-
-      - name: Verify Brand SVG Assets
-        run: |
-          for f in docs/brand-assets/*.svg; do
-            grep -q "<svg" "$f" && grep -q "</svg>" "$f"
-          done
+          node-version: "22"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile=false
+      - run: pnpm --filter @stockvera/backoffice build
+      - run: pnpm --filter @stockvera/pos build

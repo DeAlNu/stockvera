@@ -7,10 +7,69 @@
     "dashboard": "Dasbor",
     "catalog": "Katalog & Satuan",
     "wms": "Gudang (WMS)",
+    "inventory": "Kartu Stok",
     "pos": "Kasir (POS)",
     "reports": "Laporan & Pajak",
     "billing": "Paket & Langganan",
-    "settings": "Pengaturan"
+    "settings": "Pengaturan",
+    "appearance": "Tampilan"
+  },
+  "catalog": {
+    "title": "Katalog, Multi-Satuan & Profil Pajak",
+    "subtitle": "Kelola gudang/toko, satuan dasar & grosir, barcode, harga bertingkat, dan profil PPN PMK 131/2024.",
+    "addLocation": "+ Tambah Lokasi",
+    "newProduct": "+ Produk Baru",
+    "bulkImport": "Impor CSV Massal",
+    "searchPlaceholder": "Cari SKU, nama produk, atau barcode..."
+  },
+  "inventory": {
+    "title": "Kartu Stok & Moving WAC",
+    "subtitle": "Buku besar stock_ledger append-only dengan penguncian deterministik dan Moving Weighted Average Cost desimal eksak.",
+    "recordMovement": "+ Catat Mutasi Stok",
+    "totalValuation": "Total Valuasi Persediaan (WAC)",
+    "activeBalances": "Posisi Saldo Stok Aktif",
+    "ledgerEvents": "Total Event Kartu Stok"
+  },
+  "wmsPortal": {
+    "title": "Operasional Gudang (WMS): PO, Mutasi & Stock Opname",
+    "subtitle": "Alur gudang terintegrasi ke stock_ledger append-only: Pemasok, PO, Partial GRN + Landed Cost, Mutasi IN_TRANSIT, Blind Opname, dan Peringatan Reorder.",
+    "openPda": "Buka PDA Mobile (390px)",
+    "tabProcurement": "Pembelian (PO & GRN)",
+    "tabTransfers": "Mutasi Stok",
+    "tabOpname": "Blind Opname",
+    "tabAlerts": "Peringatan Reorder"
+  },
+  "pda": {
+    "title": "PDA Gudang Mobile (Sentuh >= 48px)",
+    "subtitle": "Alur satu kolom khusus lantai gudang untuk scan penerimaan PO parsial dan hitung fisik buta.",
+    "backToWms": "Kembali ke WMS Desktop"
+  },
+  "auth": {
+    "signInTitle": "Masuk ke Stockvera",
+    "registerTitle": "Buat Workspace (Uji Coba 14 Hari)",
+    "workspaceCode": "Kode Workspace",
+    "workspaceName": "Nama Usaha / Workspace",
+    "fullName": "Nama Lengkap",
+    "email": "Email Kerja",
+    "password": "Kata Sandi",
+    "signInBtn": "Masuk",
+    "createWorkspaceBtn": "Mulai Trial 14 Hari",
+    "switchToRegister": "Usaha baru? Buat workspace sekarang",
+    "switchToLogin": "Sudah punya workspace? Masuk",
+    "signOut": "Keluar"
+  },
+  "appearance": {
+    "title": "Preferensi Tampilan & Workspace",
+    "subtitle": "Atur preset Spatial Glass, intensitas kaca, navigasi, tata letak POS, dan tipografi dengan batas kontras WCAG yang ketat.",
+    "themePreset": "Preset Tema & Paket Musiman",
+    "glassIntensity": "Intensitas Frosted Glass",
+    "navShell": "Struktur Navigasi",
+    "posViewMode": "Tata Letak Produk POS Default",
+    "fontFamily": "Tipografi (Self-Hosted SIL OFL 1.1)",
+    "customAccent": "Warna Aksen Kustom Lanjutan (Berpagar WCAG)",
+    "saveBtn": "Simpan Preferensi",
+    "resetAccent": "Kembalikan Warna Preset",
+    "savedToast": "Preferensi tampilan tersimpan ke profil Anda."
   },
   "pos": {
     "status": {

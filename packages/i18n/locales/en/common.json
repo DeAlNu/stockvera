@@ -7,10 +7,69 @@
     "dashboard": "Dashboard",
     "catalog": "Catalog & Units",
     "wms": "Warehouse (WMS)",
+    "inventory": "Stock Ledger",
     "pos": "Point of Sale",
     "reports": "Reports & Tax",
     "billing": "Plan & Billing",
-    "settings": "Settings"
+    "settings": "Settings",
+    "appearance": "Appearance"
+  },
+  "catalog": {
+    "title": "Catalog, Multi-UoM & Tax Profiles",
+    "subtitle": "Manage warehouses/stores, base & wholesale units, barcodes, tier prices, and PMK 131/2024 VAT profiles.",
+    "addLocation": "+ Add Location",
+    "newProduct": "+ New Product",
+    "bulkImport": "Bulk CSV Import",
+    "searchPlaceholder": "Search SKU, product name, or barcode..."
+  },
+  "inventory": {
+    "title": "Stock Ledger & Moving WAC",
+    "subtitle": "Immutable append-only stock_ledger with deterministic locking and exact decimal Moving Weighted Average Cost.",
+    "recordMovement": "+ Record Movement",
+    "totalValuation": "Total Inventory Valuation (WAC)",
+    "activeBalances": "Active Stock Positions",
+    "ledgerEvents": "Immutable Ledger Events"
+  },
+  "wmsPortal": {
+    "title": "WMS Operations: Procurement, Transfers & Blind Opname",
+    "subtitle": "Full warehouse lifecycle wired to immutable stock_ledger: Suppliers, PO, Partial GRN with Landed Cost, IN_TRANSIT Transfers, Blind Stock Opname, and Reorder Alerts.",
+    "openPda": "Open Mobile PDA (390px)",
+    "tabProcurement": "Procurement (PO & GRN)",
+    "tabTransfers": "Stock Transfers",
+    "tabOpname": "Blind Opname",
+    "tabAlerts": "Reorder Alerts"
+  },
+  "pda": {
+    "title": "Warehouse Mobile PDA (390px Touch-First)",
+    "subtitle": "Single-column >= 48px touch workflow for live floor Partial GRN scan receiving and Blind Cycle Count.",
+    "backToWms": "Back to Desktop WMS"
+  },
+  "auth": {
+    "signInTitle": "Sign in to Stockvera",
+    "registerTitle": "Create Workspace (14-Day Free Trial)",
+    "workspaceCode": "Workspace Code",
+    "workspaceName": "Business / Workspace Name",
+    "fullName": "Full Name",
+    "email": "Work Email",
+    "password": "Password",
+    "signInBtn": "Sign In",
+    "createWorkspaceBtn": "Start 14-Day Unified Trial",
+    "switchToRegister": "New business? Create a workspace",
+    "switchToLogin": "Already have a workspace? Sign in",
+    "signOut": "Sign Out"
+  },
+  "appearance": {
+    "title": "Appearance & Workspace Preferences",
+    "subtitle": "Customize Spatial Glass presets, glass intensity, navigation shell, POS view, and typography within strict WCAG contrast guardrails.",
+    "themePreset": "Theme Preset & Seasonal Pack",
+    "glassIntensity": "Frosted Glass Intensity",
+    "navShell": "Navigation Shell",
+    "posViewMode": "Default POS Product Layout",
+    "fontFamily": "Typography (Self-Hosted SIL OFL 1.1)",
+    "customAccent": "Advanced Custom Accent Color (WCAG Guardrailed)",
+    "saveBtn": "Save Preferences",
+    "resetAccent": "Reset to Preset Default",
+    "savedToast": "Appearance preferences saved to your profile."
   },
   "pos": {
     "status": {

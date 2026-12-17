@@ -110,6 +110,18 @@ func TestPostgresRLSTenantIsolation(t *testing.T) {
 		if tag.RowsAffected() != 0 {
 			t.Fatalf("cross-tenant update leaked! rows affected: %d", tag.RowsAffected())
 		}
+
+		// 4. Phase 0B tables (user_preferences & refresh_tokens) must also enforce strict RLS.
+		var prefCount, tokenCount int
+		if err := tx.QueryRow(ctx, "SELECT COUNT(*) FROM user_preferences WHERE tenant_id = $1", tenantB).Scan(&prefCount); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, "SELECT COUNT(*) FROM refresh_tokens WHERE tenant_id = $1", tenantB).Scan(&tokenCount); err != nil {
+			return err
+		}
+		if prefCount != 0 || tokenCount != 0 {
+			t.Fatalf("expected 0 cross-tenant rows for Tenant B auth/pref tables, got prefs=%d tokens=%d", prefCount, tokenCount)
+		}
 		return nil
 	})
 	if err != nil {

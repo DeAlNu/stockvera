@@ -1,0 +1,458 @@
+import type { AppearancePreferences } from "@stockvera/design-tokens/wcag-guardrail";
+
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8080";
+
+export interface SessionData {
+  access_token: string;
+  user: {
+    id: string;
+    email: string;
+    full_name: string;
+    role_code: string;
+    preferred_locale: string;
+  };
+  tenant: {
+    id: string;
+    code: string;
+    name: string;
+    default_locale: string;
+    currency_code: string;
+  };
+  entitlements: {
+    plan_code: string;
+    wms_enabled: boolean;
+    pos_enabled: boolean;
+    public_api_enabled: boolean;
+    max_locations: number;
+    max_registers: number;
+    max_skus: number;
+    max_monthly_tx: number;
+    history_retention_days: number;
+    allow_negative_stock: boolean;
+  };
+  preferences: AppearancePreferences;
+}
+
+export interface ApiProblem {
+  title: string;
+  detail: string;
+  error_code?: string;
+}
+
+async function apiRequest<T>(path: string, opts: RequestInit = {}, token?: string, locale = "en"): Promise<T> {
+  const headers = new Headers(opts.headers);
+  headers.set("Content-Type", "application/json");
+  headers.set("Accept-Language", locale);
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    ...opts,
+    headers,
+    credentials: "include",
+  });
+
+  if (!res.ok) {
+    let errBody: ApiProblem = { title: "Request failed", detail: `HTTP ${res.status}` };
+    try {
+      errBody = (await res.json()) as ApiProblem;
+    } catch {
+      // Ignore parse errors on empty error payloads.
+    }
+    throw new Error(errBody.detail || errBody.title || `HTTP ${res.status}`);
+  }
+
+  return (await res.json()) as T;
+}
+
+export async function registerWorkspace(payload: {
+  tenant_code: string;
+  tenant_name: string;
+  full_name: string;
+  email: string;
+  password: string;
+  locale: string;
+  currency: string;
+}, locale: string): Promise<SessionData> {
+  return apiRequest<SessionData>("/v1/auth/register", { method: "POST", body: JSON.stringify(payload) }, undefined, locale);
+}
+
+export async function loginWorkspace(payload: {
+  tenant_code: string;
+  email: string;
+  password: string;
+}, locale: string): Promise<SessionData> {
+  return apiRequest<SessionData>("/v1/auth/login", { method: "POST", body: JSON.stringify(payload) }, undefined, locale);
+}
+
+export async function logoutWorkspace(token: string | undefined, locale: string): Promise<void> {
+  await apiRequest("/v1/auth/logout", { method: "POST" }, token, locale);
+}
+
+export async function fetchMe(token: string, locale: string): Promise<SessionData> {
+  return apiRequest<SessionData>("/v1/auth/me", { method: "GET" }, token, locale);
+}
+
+export async function updateAppearance(
+  token: string,
+  prefs: AppearancePreferences,
+  locale: string
+): Promise<AppearancePreferences> {
+  return apiRequest<AppearancePreferences>(
+    "/v1/preferences/appearance",
+    { method: "PUT", body: JSON.stringify(prefs) },
+    token,
+    locale
+  );
+}
+
+export interface LocationItem {
+  id: string;
+  code: string;
+  name: string;
+  location_type: "WAREHOUSE" | "STORE";
+  receipt_locale: string;
+  use_bin_locations: boolean;
+  is_active: boolean;
+}
+
+export interface TaxProfileItem {
+  id: string;
+  code: string;
+  name: string;
+  statutory_rate: string;
+  dpp_factor: string;
+  effective_rate: string;
+  is_inclusive: boolean;
+}
+
+export interface ProductUomItem {
+  id: string;
+  uom_code: string;
+  uom_name: string;
+  conversion_to_base: string;
+  is_base_uom: boolean;
+  base_selling_price: string;
+  barcodes: string[];
+  tiers: Array<{ id: string; customer_group_code?: string | null; min_qty: string; unit_price: string }>;
+}
+
+export interface ProductItem {
+  id: string;
+  sku: string;
+  name: string;
+  category_name: string;
+  base_uom_code: string;
+  tax_code: string;
+  tax_profile_id: string;
+  is_active: boolean;
+  uoms: ProductUomItem[];
+}
+
+export interface BalanceItem {
+  location_id: string;
+  location_code: string;
+  location_name: string;
+  product_id: string;
+  sku: string;
+  product_name: string;
+  base_uom_code: string;
+  qty_on_hand: string;
+  qty_in_transit: string;
+  avg_cost: string;
+  valuation: string;
+  reorder_point: string;
+}
+
+export interface LedgerEntryItem {
+  id: string;
+  location_id: string;
+  location_name: string;
+  product_id: string;
+  sku: string;
+  product_name: string;
+  tx_type: string;
+  ref_type: string;
+  ref_number: string;
+  qty_delta: string;
+  qty_before: string;
+  qty_after: string;
+  unit_cost: string;
+  total_cost_delta: string;
+  notes: string;
+  occurred_at: string;
+}
+
+export async function listLocations(token: string, locale: string): Promise<{ items: LocationItem[] }> {
+  return apiRequest("/v1/locations", { method: "GET" }, token, locale);
+}
+
+export async function createLocation(
+  token: string,
+  payload: { code: string; name: string; location_type: "WAREHOUSE" | "STORE"; receipt_locale: string },
+  locale: string
+): Promise<LocationItem> {
+  return apiRequest("/v1/locations", { method: "POST", body: JSON.stringify(payload) }, token, locale);
+}
+
+export async function listTaxProfiles(token: string, locale: string): Promise<{ items: TaxProfileItem[] }> {
+  return apiRequest("/v1/tax-profiles", { method: "GET" }, token, locale);
+}
+
+export async function listProducts(token: string, q: string, locale: string): Promise<{ items: ProductItem[] }> {
+  const qs = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
+  return apiRequest(`/v1/products${qs}`, { method: "GET" }, token, locale);
+}
+
+export async function createProduct(
+  token: string,
+  payload: {
+    sku: string;
+    name: string;
+    category_name: string;
+    base_uom_code: string;
+    selling_price: string;
+    tax_code: string;
+    barcode?: string;
+    alt_uom_code?: string;
+    alt_conversion?: string;
+    alt_selling_price?: string;
+    tier_min_qty?: string;
+    tier_price?: string;
+  },
+  locale: string
+): Promise<ProductItem> {
+  return apiRequest("/v1/products", { method: "POST", body: JSON.stringify(payload) }, token, locale);
+}
+
+export async function importProductsCSV(
+  token: string,
+  csv: string,
+  locale: string
+): Promise<{ imported: number; skipped: number; errors: string[] }> {
+  return apiRequest("/v1/products/import-csv", { method: "POST", body: JSON.stringify({ csv }) }, token, locale);
+}
+
+export async function listBalances(token: string, locale: string): Promise<{ items: BalanceItem[]; total_valuation: string }> {
+  return apiRequest("/v1/inventory/balances", { method: "GET" }, token, locale);
+}
+
+export async function listLedger(token: string, txType: string, locale: string): Promise<{ items: LedgerEntryItem[] }> {
+  const qs = txType && txType !== "ALL" ? `?tx_type=${encodeURIComponent(txType)}` : "";
+  return apiRequest(`/v1/inventory/ledger${qs}`, { method: "GET" }, token, locale);
+}
+
+export async function recordMovement(
+  token: string,
+  payload: {
+    location_id: string;
+    product_id: string;
+    tx_type: string;
+    ref_number: string;
+    qty_delta: string;
+    unit_cost: string;
+    notes?: string;
+  },
+  locale: string
+): Promise<{ ledger_id: string; qty_after: string; new_avg_cost: string }> {
+  return apiRequest("/v1/inventory/movements", { method: "POST", body: JSON.stringify(payload) }, token, locale);
+}
+
+// Phase 2 WMS Contracts & Client Methods
+export interface SupplierItem {
+  id: string;
+  code: string;
+  name: string;
+  phone: string;
+  payment_term_days: number;
+}
+
+export interface POItemView {
+  id: string;
+  product_id: string;
+  sku: string;
+  product_name: string;
+  product_uom_id: string;
+  uom_code: string;
+  conversion_to_base: string;
+  qty_ordered: string;
+  qty_received: string;
+  unit_cost: string;
+}
+
+export interface POView {
+  id: string;
+  po_number: string;
+  supplier_id: string;
+  supplier_name: string;
+  dest_location_id: string;
+  dest_location_name: string;
+  status: string;
+  total_amount: string;
+  created_at: string;
+  items: POItemView[];
+}
+
+export interface TransferItemView {
+  id: string;
+  product_id: string;
+  sku: string;
+  product_name: string;
+  uom_code: string;
+  qty_shipped_base: string;
+  qty_received_base: string;
+  unit_cost_snapshot: string;
+  discrepancy_reason: string;
+}
+
+export interface TransferView {
+  id: string;
+  transfer_number: string;
+  source_location_id: string;
+  source_location_name: string;
+  dest_location_id: string;
+  dest_location_name: string;
+  status: string;
+  shipped_at?: string;
+  received_at?: string;
+  items: TransferItemView[];
+}
+
+export interface OpnameItemView {
+  id: string;
+  product_id: string;
+  sku: string;
+  product_name: string;
+  base_uom_code: string;
+  system_qty_base?: string | null;
+  counted_qty_base?: string | null;
+  variance_qty_base?: string | null;
+  unit_cost_snapshot: string;
+}
+
+export interface OpnameView {
+  id: string;
+  opname_number: string;
+  location_id: string;
+  location_name: string;
+  is_blind: boolean;
+  status: string;
+  approved_at?: string;
+  created_at: string;
+  items: OpnameItemView[];
+}
+
+export interface ReorderAlertItem {
+  location_id: string;
+  location_code: string;
+  location_name: string;
+  product_id: string;
+  sku: string;
+  product_name: string;
+  base_uom_code: string;
+  qty_on_hand: string;
+  reorder_point: string;
+}
+
+export async function listSuppliers(token: string, locale: string): Promise<{ items: SupplierItem[] }> {
+  return apiRequest("/v1/wms/suppliers", { method: "GET" }, token, locale);
+}
+
+export async function createSupplier(
+  token: string,
+  payload: { code: string; name: string; phone?: string; payment_term_days?: number },
+  locale: string
+): Promise<SupplierItem> {
+  return apiRequest("/v1/wms/suppliers", { method: "POST", body: JSON.stringify(payload) }, token, locale);
+}
+
+export async function listPOs(token: string, locale: string): Promise<{ items: POView[] }> {
+  return apiRequest("/v1/wms/purchase-orders", { method: "GET" }, token, locale);
+}
+
+export async function createPO(
+  token: string,
+  payload: {
+    po_number: string;
+    supplier_id: string;
+    dest_location_id: string;
+    items: Array<{ product_id: string; product_uom_id: string; qty_ordered: string; unit_cost: string }>;
+  },
+  locale: string
+): Promise<POView> {
+  return apiRequest("/v1/wms/purchase-orders", { method: "POST", body: JSON.stringify(payload) }, token, locale);
+}
+
+export async function postGRN(
+  token: string,
+  poID: string,
+  payload: { grn_number: string; landed_cost: string; lines: Array<{ po_item_id: string; qty_received_doc: string }> },
+  locale: string
+): Promise<{ id: string; grn_number: string; po_status: string }> {
+  return apiRequest(`/v1/wms/purchase-orders/${poID}/grn`, { method: "POST", body: JSON.stringify(payload) }, token, locale);
+}
+
+export async function listTransfers(token: string, locale: string): Promise<{ items: TransferView[] }> {
+  return apiRequest("/v1/wms/transfers", { method: "GET" }, token, locale);
+}
+
+export async function dispatchTransfer(
+  token: string,
+  payload: {
+    transfer_number: string;
+    source_location_id: string;
+    dest_location_id: string;
+    lines: Array<{ product_id: string; product_uom_id: string; qty_doc: string }>;
+  },
+  locale: string
+): Promise<TransferView> {
+  return apiRequest("/v1/wms/transfers", { method: "POST", body: JSON.stringify(payload) }, token, locale);
+}
+
+export async function receiveTransfer(
+  token: string,
+  transferID: string,
+  lines: Array<{ transfer_item_id: string; qty_received_base: string; discrepancy_reason?: string }>,
+  locale: string
+): Promise<TransferView> {
+  return apiRequest(`/v1/wms/transfers/${transferID}/receive`, { method: "POST", body: JSON.stringify({ lines }) }, token, locale);
+}
+
+export async function listOpnames(token: string, locale: string): Promise<{ items: OpnameView[] }> {
+  return apiRequest("/v1/wms/opnames", { method: "GET" }, token, locale);
+}
+
+export async function startOpname(
+  token: string,
+  payload: { opname_number: string; location_id: string; is_blind: boolean },
+  locale: string
+): Promise<OpnameView> {
+  return apiRequest("/v1/wms/opnames", { method: "POST", body: JSON.stringify(payload) }, token, locale);
+}
+
+export async function submitOpnameCounts(
+  token: string,
+  opnameID: string,
+  counts: Array<{ opname_item_id: string; counted_qty_base: string }>,
+  locale: string
+): Promise<OpnameView> {
+  return apiRequest(`/v1/wms/opnames/${opnameID}/counts`, { method: "POST", body: JSON.stringify({ counts }) }, token, locale);
+}
+
+export async function approveOpname(token: string, opnameID: string, locale: string): Promise<OpnameView> {
+  return apiRequest(`/v1/wms/opnames/${opnameID}/approve`, { method: "POST", body: "{}" }, token, locale);
+}
+
+export async function listReorderAlerts(token: string, locale: string): Promise<{ items: ReorderAlertItem[] }> {
+  return apiRequest("/v1/wms/alerts/reorder", { method: "GET" }, token, locale);
+}
+
+export async function setReorderPoint(
+  token: string,
+  payload: { location_id: string; product_id: string; reorder_point: string },
+  locale: string
+): Promise<{ updated: boolean }> {
+  return apiRequest("/v1/wms/reorder-point", { method: "PUT", body: JSON.stringify(payload) }, token, locale);
+}
+

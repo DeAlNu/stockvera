@@ -1,36 +1,199 @@
-/* Stockvera Design Tokens v1.0 — Light, Dark & High-Contrast POS Modes */
-:root {
-  /* Brand & Semantic Accents */
-  --sv-primary: #1D4ED8;
-  --sv-primary-oklch: oklch(0.51 0.21 262);
-  --sv-primary-hover: #1E40AF;
-  --sv-emerald: #059669;
-  --sv-emerald-oklch: oklch(0.60 0.15 163);
-  --sv-amber: #D97706;
-  --sv-amber-oklch: oklch(0.67 0.16 65);
-  --sv-crimson: #DC2626;
-  --sv-crimson-oklch: oklch(0.58 0.22 27);
-
-  /* Light Surfaces & Text */
-  --sv-canvas: #F8FAFC;
+/* Stockvera Spatial Glass Design Tokens v2.0 (Phase 0A Freeze) */
+:root,
+[data-theme="pearl"] {
+  --sv-canvas: #ECEFF5;
   --sv-surface: #FFFFFF;
-  --sv-text-primary: #0F172A;
-  --sv-text-muted: #475569;
-  --sv-border: #E2E8F0;
+  --sv-subtle: #E2E8F0;
+  --sv-glass-light: rgba(255, 255, 255, var(--sv-glass-alpha, 0.86));
+  --sv-glass: var(--sv-glass-light);
+  --sv-glass-rim: rgba(255, 255, 255, 0.94);
+  --sv-ambient-a: rgba(37, 99, 235, 0.09);
+  --sv-ambient-b: rgba(4, 120, 87, 0.07);
+  --sv-text-primary: #111827;
+  --sv-text-muted: #374151;
+  --sv-border: #CBD5E1;
+  --sv-border-strong: #64748B;
+  --sv-accent: #1D4ED8;
+  --sv-accent-strong: #1E40AF;
+  --sv-accent-tint: #E0E7FF;
+  --sv-price-accent: #1E40AF;
+  --sv-emerald: #047857;
+  --sv-emerald-bg: #D1FAE5;
+  --sv-emerald-text: #065F46;
+  --sv-amber: #D97706;
+  --sv-amber-bg: #FEF3C7;
+  --sv-amber-text: #92400E;
+  --sv-crimson: #B91C1C;
+  --sv-crimson-bg: #FEE2E2;
+  --sv-crimson-text: #991B1B;
+  --sv-shadow-card: 0 10px 28px rgba(17, 24, 39, 0.06), 0 1px 3px rgba(17, 24, 39, 0.04);
+  --sv-shadow-modal: 0 28px 60px rgba(17, 24, 39, 0.18);
+
+  /* Locked Concentric Squircle Radii */
+  --sv-radius-outer: 24px;
+  --sv-radius-card: 20px;
+  --sv-radius-btn: 14px;
+  --sv-radius-badge: 8px;
+
+  /* Default Glass & Font Variables */
+  --sv-glass-alpha: 0.86;
+  --sv-glass-blur: blur(16px) saturate(160%);
+  --sv-font-sans: var(--font-geist, 'Geist'), system-ui, -apple-system, sans-serif;
+  --sv-font-mono: var(--font-mono, 'JetBrains Mono'), ui-monospace, monospace;
 }
 
-[data-theme="dark"] {
-  --sv-primary: #3B82F6;
-  --sv-primary-hover: #60A5FA;
-  --sv-emerald: #10B981;
-  --sv-amber: #F59E0B;
-  --sv-crimson: #EF4444;
+[data-theme="ceramic"] {
+  --sv-canvas: #F3F1EC;
+  --sv-surface: #FFFFFF;
+  --sv-subtle: #E7E3DA;
+  --sv-glass: rgba(255, 253, 249, var(--sv-glass-alpha, 0.86));
+  --sv-glass-rim: rgba(255, 255, 255, 0.94);
+  --sv-ambient-a: rgba(30, 64, 175, 0.07);
+  --sv-ambient-b: rgba(217, 119, 6, 0.07);
+  --sv-text-primary: #18181B;
+  --sv-text-muted: #3F3F46;
+  --sv-border: #D6D0C4;
+  --sv-border-strong: #71717A;
+  --sv-accent: #1E40AF;
+  --sv-accent-strong: #1E3A8A;
+  --sv-accent-tint: #E0E7FF;
+  --sv-price-accent: #1E40AF;
+  --sv-emerald: #047857;
+  --sv-emerald-bg: #D1FAE5;
+  --sv-emerald-text: #065F46;
+  --sv-amber-bg: #FEF3C7;
+  --sv-amber-text: #92400E;
+  --sv-crimson: #B91C1C;
+  --sv-crimson-bg: #FEE2E2;
+  --sv-crimson-text: #991B1B;
+  --sv-shadow-card: 0 10px 26px rgba(24, 24, 27, 0.06), 0 1px 3px rgba(24, 24, 27, 0.04);
+}
 
-  --sv-canvas: #0B1120;
-  --sv-surface: #111827;
+[data-theme="arctic"] {
+  --sv-canvas: #EAF1F2;
+  --sv-surface: #FFFFFF;
+  --sv-subtle: #DCE8E8;
+  --sv-glass: rgba(248, 252, 252, var(--sv-glass-alpha, 0.86));
+  --sv-glass-rim: rgba(255, 255, 255, 0.94);
+  --sv-ambient-a: rgba(15, 118, 110, 0.10);
+  --sv-ambient-b: rgba(29, 78, 216, 0.07);
+  --sv-text-primary: #0F172A;
+  --sv-text-muted: #334155;
+  --sv-border: #C2D6D6;
+  --sv-border-strong: #5B7083;
+  --sv-accent: #0F766E;
+  --sv-accent-strong: #115E59;
+  --sv-accent-tint: #CCFBF1;
+  --sv-price-accent: #115E59;
+  --sv-emerald: #047857;
+  --sv-emerald-bg: #D1FAE5;
+  --sv-emerald-text: #065F46;
+  --sv-amber-bg: #FEF3C7;
+  --sv-amber-text: #92400E;
+  --sv-crimson: #B91C1C;
+  --sv-crimson-bg: #FEE2E2;
+  --sv-crimson-text: #991B1B;
+}
+
+[data-theme="smoked"] {
+  --sv-canvas: #0B101B;
+  --sv-surface: #131B2B;
+  --sv-subtle: #1D2940;
+  --sv-glass: rgba(20, 29, 46, var(--sv-glass-alpha, 0.80));
+  --sv-glass-rim: rgba(148, 163, 184, 0.28);
+  --sv-ambient-a: rgba(37, 99, 235, 0.18);
+  --sv-ambient-b: rgba(16, 185, 129, 0.12);
   --sv-text-primary: #F8FAFC;
-  --sv-text-muted: #94A3B8;
-  --sv-border: #1E293B;
+  --sv-text-muted: #CBD5E1;
+  --sv-border: rgba(148, 163, 184, 0.26);
+  --sv-border-strong: #64748B;
+  --sv-accent: #2563EB;
+  --sv-accent-strong: #3B82F6;
+  --sv-accent-tint: #172554;
+  --sv-price-accent: #60A5FA;
+  --sv-emerald: #047857;
+  --sv-emerald-bg: #064E3B;
+  --sv-emerald-text: #34D399;
+  --sv-amber-bg: #451A03;
+  --sv-amber-text: #FBBF24;
+  --sv-crimson: #B91C1C;
+  --sv-crimson-bg: #450A0A;
+  --sv-crimson-text: #FCA5A5;
+  --sv-shadow-card: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --sv-shadow-modal: 0 28px 64px rgba(0, 0, 0, 0.72);
+}
+
+[data-theme="winter"] {
+  --sv-canvas: #EDF4FB;
+  --sv-surface: #FFFFFF;
+  --sv-subtle: #DBEAFE;
+  --sv-glass: rgba(247, 251, 255, var(--sv-glass-alpha, 0.86));
+  --sv-glass-rim: rgba(255, 255, 255, 0.96);
+  --sv-ambient-a: rgba(30, 58, 138, 0.10);
+  --sv-ambient-b: rgba(56, 189, 248, 0.14);
+  --sv-text-primary: #0F172A;
+  --sv-text-muted: #334155;
+  --sv-border: #BFDBFE;
+  --sv-border-strong: #475569;
+  --sv-accent: #1E3A8A;
+  --sv-accent-strong: #172554;
+  --sv-accent-tint: #DBEAFE;
+  --sv-price-accent: #1E3A8A;
+  --sv-emerald: #047857;
+  --sv-emerald-bg: #D1FAE5;
+  --sv-emerald-text: #065F46;
+  --sv-amber-bg: #FEF3C7;
+  --sv-amber-text: #92400E;
+  --sv-crimson: #B91C1C;
+  --sv-crimson-bg: #FEE2E2;
+  --sv-crimson-text: #991B1B;
+}
+
+/* Guardrailed Glass Intensity Options */
+[data-glass="subtle"] {
+  --sv-glass-alpha: 0.93;
+  --sv-glass-blur: blur(10px) saturate(135%);
+}
+[data-glass="balanced"] {
+  --sv-glass-alpha: 0.86;
+  --sv-glass-blur: blur(16px) saturate(160%);
+}
+[data-theme="smoked"][data-glass="balanced"] {
+  --sv-glass-alpha: 0.80;
+}
+[data-glass="deep"] {
+  --sv-glass-alpha: 0.76;
+  --sv-glass-blur: blur(22px) saturate(185%);
+}
+[data-theme="smoked"][data-glass="deep"] {
+  --sv-glass-alpha: 0.70;
+}
+[data-glass="solid_eco"] {
+  --sv-glass-alpha: 1;
+  --sv-glass-blur: none;
+  --sv-glass: var(--sv-surface);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --sv-glass-alpha: 1;
+    --sv-glass-blur: none;
+    --sv-glass: var(--sv-surface);
+  }
+}
+
+/* Commercial-Safe Self-Hosted Font Families (SIL OFL 1.1) */
+[data-font="geist"] {
+  --sv-font-sans: var(--font-geist, 'Geist'), system-ui, -apple-system, sans-serif;
+}
+[data-font="inter"] {
+  --sv-font-sans: var(--font-inter, 'Inter'), system-ui, -apple-system, sans-serif;
+}
+[data-font="plus_jakarta"] {
+  --sv-font-sans: var(--font-jakarta, 'Plus Jakarta Sans'), system-ui, -apple-system, sans-serif;
+}
+[data-font="ibm_plex"] {
+  --sv-font-sans: var(--font-ibm, 'IBM Plex Sans'), system-ui, -apple-system, sans-serif;
 }
 
 .numeric-cell {
