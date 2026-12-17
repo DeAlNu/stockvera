@@ -12,6 +12,7 @@ const ibmPlex = IBM_Plex_Sans({ subsets: ["latin"], variable: "--font-ibm", weig
 export const metadata: Metadata = {
   title: "Stockvera POS | Offline-First Cashier Terminal",
   description: "Offline-First POS PWA powered by IndexedDB and Spatial Glass",
+  manifest: "/manifest.json",
 };
 
 export default function PosRootLayout({ children }: { children: React.ReactNode }) {

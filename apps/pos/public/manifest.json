@@ -1,0 +1,10 @@
+{
+  "name": "Stockvera POS",
+  "short_name": "Stockvera POS",
+  "description": "Offline-First Multi-Tenant Point of Sale PWA",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ECEFF5",
+  "theme_color": "#1D4ED8",
+  "orientation": "any"
+}

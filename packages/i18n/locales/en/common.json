@@ -81,11 +81,72 @@
       "pay": "Pay Now (F8)",
       "hold": "Hold Cart (F4)",
       "switchUnit": "Switch Unit (F3)",
-      "returnVoid": "Return / Void (F9)"
+      "returnVoid": "Orders & Return (F9)",
+      "syncNow": "Sync Queue",
+      "simulateOffline": "Offline Mode",
+      "allCategories": "All Items",
+      "clearCart": "Clear Cart",
+      "recallCart": "Recall Held",
+      "add": "Add"
+    },
+    "layouts": {
+      "label": "Layout",
+      "visual_grid": "Visual Grid",
+      "compact_list": "Compact List",
+      "large_tiles": "Large Touch Tiles",
+      "dense_table": "Dense Table"
+    },
+    "terminal": {
+      "title": "POS Terminal",
+      "registerLabel": "Register",
+      "searchPlaceholder": "Scan barcode or search SKU / product name (F1)...",
+      "emptyCart": "Cart is empty. Scan a barcode or tap an item to begin.",
+      "subtotal": "Subtotal",
+      "tax": "Tax (PMK 131)",
+      "grandTotal": "Grand Total",
+      "inStock": "In stock",
+      "offlineWarning": "Offline mode active: receipts are safely queued in IndexedDB and synced FIFO when back online.",
+      "queueBadge": "Queued Offline"
+    },
+    "payment": {
+      "title": "Checkout & Settlement",
+      "cash": "Cash",
+      "cardEdc": "Card EDC",
+      "qrisStatic": "Static QRIS",
+      "qrisDynamic": "Dynamic QRIS (SSE)",
+      "tendered": "Tendered Amount",
+      "change": "Change Due",
+      "approvalRef": "EDC / Reference Number",
+      "generateQris": "Generate QRIS",
+      "simulatePaid": "Simulate Paid (Sandbox)",
+      "waitingPayment": "Waiting for instant QRIS webhook via SSE...",
+      "paidStatus": "PAID",
+      "completeOrder": "Complete & Print Receipt",
+      "receiptTitle": "Receipt Preview (58mm Thermal)",
+      "printBridge": "Print via Bridge (:9191)",
+      "browserPrint": "Browser Print",
+      "newSale": "New Sale (Esc)"
     },
     "shift": {
       "open": "Open Shift",
-      "blindClose": "Blind Close Shift"
+      "openingCash": "Opening Float Cash",
+      "openPrompt": "Select your active store register and count the opening cash drawer float before ringing sales.",
+      "blindClose": "Blind Close Shift",
+      "blindHint": "Count physical cash in drawer without previewing system expected balance.",
+      "actualCounted": "Actual Counted Cash",
+      "submitClose": "Submit Blind Count",
+      "expectedCash": "System Expected Cash",
+      "variance": "Cash Variance"
+    },
+    "orders": {
+      "title": "Recent Sales & Supervisor Return",
+      "supervisorEmail": "Supervisor Email",
+      "supervisorPin": "Supervisor PIN (8+ chars)",
+      "restockCondition": "Restock Condition",
+      "reason": "Return Reason",
+      "submitReturn": "Authorize Return",
+      "setPinLabel": "Set / Update My Supervisor PIN",
+      "savePinBtn": "Save Supervisor PIN"
     }
   },
   "wms": {

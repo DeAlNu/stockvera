@@ -81,11 +81,72 @@
       "pay": "Bayar Sekarang (F8)",
       "hold": "Tahan Keranjang (F4)",
       "switchUnit": "Ganti Satuan (F3)",
-      "returnVoid": "Retur / Void (F9)"
+      "returnVoid": "Transaksi & Retur (F9)",
+      "syncNow": "Sinkronkan Antrean",
+      "simulateOffline": "Mode Offline",
+      "allCategories": "Semua Produk",
+      "clearCart": "Kosongkan",
+      "recallCart": "Panggil Keranjang",
+      "add": "Tambah"
+    },
+    "layouts": {
+      "label": "Tampilan",
+      "visual_grid": "Grid Visual",
+      "compact_list": "Daftar Ringkas",
+      "large_tiles": "Ubin Sentuh Besar",
+      "dense_table": "Tabel Padat"
+    },
+    "terminal": {
+      "title": "Terminal Kasir",
+      "registerLabel": "Mesin Kasir",
+      "searchPlaceholder": "Pindai barcode atau cari SKU / nama produk (F1)...",
+      "emptyCart": "Keranjang kosong. Pindai barcode atau ketuk produk untuk memulai.",
+      "subtotal": "Subtotal",
+      "tax": "Pajak (PMK 131)",
+      "grandTotal": "Total Bayar",
+      "inStock": "Stok",
+      "offlineWarning": "Mode offline aktif: struk disimpan aman di IndexedDB dan dikirim FIFO saat terhubung kembali.",
+      "queueBadge": "Antrean Offline"
+    },
+    "payment": {
+      "title": "Pembayaran & Penyelesaian",
+      "cash": "Tunai",
+      "cardEdc": "Kartu EDC",
+      "qrisStatic": "QRIS Statis",
+      "qrisDynamic": "QRIS Dinamis (SSE)",
+      "tendered": "Uang Diterima",
+      "change": "Kembalian",
+      "approvalRef": "Nomor Referensi / EDC",
+      "generateQris": "Buat Kode QRIS",
+      "simulatePaid": "Simulasi Lunas (Sandbox)",
+      "waitingPayment": "Menunggu konfirmasi pembayaran QRIS via SSE...",
+      "paidStatus": "LUNAS",
+      "completeOrder": "Selesaikan & Cetak Struk",
+      "receiptTitle": "Pratinjau Struk (Thermal 58mm)",
+      "printBridge": "Cetak via Bridge (:9191)",
+      "browserPrint": "Cetak Browser",
+      "newSale": "Transaksi Baru (Esc)"
     },
     "shift": {
       "open": "Buka Shift",
-      "blindClose": "Tutup Shift (Hitung Buta)"
+      "openingCash": "Modal Awal Laci Kasir",
+      "openPrompt": "Pilih terminal kasir aktif dan hitung modal awal laci sebelum mencatat transaksi.",
+      "blindClose": "Tutup Shift (Hitung Buta)",
+      "blindHint": "Hitung uang fisik di laci tanpa melihat saldo perkiraan sistem terlebih dahulu.",
+      "actualCounted": "Total Uang Fisik Dihitung",
+      "submitClose": "Kirim Hitungan Buta",
+      "expectedCash": "Saldo Sistem",
+      "variance": "Selisih Kas"
+    },
+    "orders": {
+      "title": "Riwayat Transaksi & Retur Supervisor",
+      "supervisorEmail": "Email Supervisor",
+      "supervisorPin": "PIN Supervisor (min. 8 karakter)",
+      "restockCondition": "Kondisi Barang Retur",
+      "reason": "Alasan Retur",
+      "submitReturn": "Otorisasi Retur",
+      "setPinLabel": "Atur / Perbarui PIN Supervisor Saya",
+      "savePinBtn": "Simpan PIN Supervisor"
     }
   },
   "wms": {

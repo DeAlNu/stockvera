@@ -4,5 +4,9 @@
   "private": true,
   "type": "module",
   "main": "src/commands.ts",
+  "exports": {
+    ".": "./src/commands.ts",
+    "./receipt": "./src/receipt.ts"
+  },
   "description": "Shared ESC/POS byte command builders for 58mm and 80mm thermal printers"
 }

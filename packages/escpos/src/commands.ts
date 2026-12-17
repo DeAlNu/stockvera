@@ -14,3 +14,5 @@ export const ESCPOS_COMMANDS = {
   CUT_FULL: new Uint8Array([GS, 0x56, 0x41, 0x03]),
   CASH_DRAWER_KICK: new Uint8Array([ESC, 0x70, 0x00, 0x19, 0xfa]),
 } as const;
+
+export * from "./receipt";
