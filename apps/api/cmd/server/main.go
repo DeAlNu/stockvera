@@ -15,10 +15,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/DeAlNu/stockvera/apps/api/internal/billing"
 	"github.com/DeAlNu/stockvera/apps/api/internal/core/auth"
 	"github.com/DeAlNu/stockvera/apps/api/internal/core/catalog"
 	"github.com/DeAlNu/stockvera/apps/api/internal/core/inventory"
 	"github.com/DeAlNu/stockvera/apps/api/internal/core/preferences"
+	"github.com/DeAlNu/stockvera/apps/api/internal/finance"
+	"github.com/DeAlNu/stockvera/apps/api/internal/integration"
 	"github.com/DeAlNu/stockvera/apps/api/internal/middleware"
 	"github.com/DeAlNu/stockvera/apps/api/internal/platform/config"
 	"github.com/DeAlNu/stockvera/apps/api/internal/platform/db"
@@ -68,6 +71,13 @@ func main() {
 	wmsHandler := wms.NewHandler(wmsSvc, extractPrincipal)
 	posSvc := pos.NewService(pgPool, ledgerSvc)
 	posHandler := pos.NewHandler(posSvc, extractPrincipal)
+	finSvc := finance.NewService(pgPool)
+	finHandler := finance.NewHandler(finSvc, extractPrincipal)
+	billSvc := billing.NewService(pgPool)
+	billHandler := billing.NewHandler(billSvc, extractPrincipal)
+	intSvc := integration.NewService(pgPool)
+	intDispatcher := integration.NewDispatcher(pgPool, logger)
+	intHandler := integration.NewHandler(intSvc, intDispatcher, extractPrincipal)
 
 	r := chi.NewRouter()
 	r.Use(chimw.RequestID)
@@ -113,6 +123,11 @@ func main() {
 	r.Post("/v1/auth/register", authHandler.Register)
 	r.Post("/v1/auth/login", authHandler.Login)
 	r.Post("/v1/auth/logout", authHandler.Logout)
+
+	r.Route("/v1/public", func(pub chi.Router) {
+		pub.Get("/products", intHandler.PublicListProducts)
+		pub.Get("/balances", intHandler.PublicListBalances)
+	})
 
 	r.Group(func(pr chi.Router) {
 		pr.Use(middleware.Authenticate(tokenSvc))
@@ -173,6 +188,31 @@ func main() {
 			posr.Post("/qris/create", posHandler.CreateQRISIntent)
 			posr.Post("/qris/{id}/simulate-paid", posHandler.SimulateQRISPaid)
 			posr.Get("/qris/{id}/events", posHandler.QRISStream)
+		})
+
+		pr.Route("/v1/reports", func(rr chi.Router) {
+			rr.Use(middleware.RequireRoles("OWNER", "MANAGER", "ACCOUNTANT"))
+			rr.Get("/margin-abc", finHandler.GetMarginAndABC)
+			rr.Get("/coretax-ppn", finHandler.GetCoretaxPPN)
+			rr.Get("/coretax-ppn.csv", finHandler.DownloadCoretaxCSV)
+		})
+
+		pr.Route("/v1/billing", func(br chi.Router) {
+			br.Use(middleware.RequireRoles("OWNER", "MANAGER", "ACCOUNTANT"))
+			br.Get("/overview", billHandler.GetOverview)
+			br.With(middleware.RequireRoles("OWNER")).Post("/change-plan", billHandler.ChangePlan)
+		})
+
+		pr.Route("/v1/integrations", func(ir chi.Router) {
+			ir.Use(middleware.RequireRoles("OWNER", "MANAGER"))
+			ir.Get("/api-keys", intHandler.ListAPIKeys)
+			ir.Post("/api-keys", intHandler.CreateAPIKey)
+			ir.Delete("/api-keys/{id}", intHandler.RevokeAPIKey)
+			ir.Get("/webhooks", intHandler.ListWebhooks)
+			ir.Post("/webhooks", intHandler.CreateWebhook)
+			ir.Delete("/webhooks/{id}", intHandler.DeleteWebhook)
+			ir.Get("/deliveries", intHandler.ListDeliveries)
+			ir.Post("/webhooks/test", intHandler.SendTestWebhook)
 		})
 	})
 
