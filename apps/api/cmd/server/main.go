@@ -23,6 +23,7 @@ import (
 	"github.com/DeAlNu/stockvera/apps/api/internal/platform/config"
 	"github.com/DeAlNu/stockvera/apps/api/internal/platform/db"
 	"github.com/DeAlNu/stockvera/apps/api/internal/platform/httpjson"
+	"github.com/DeAlNu/stockvera/apps/api/internal/pos"
 	"github.com/DeAlNu/stockvera/apps/api/internal/wms"
 )
 
@@ -65,6 +66,8 @@ func main() {
 	invHandler := inventory.NewHandler(pgPool, ledgerSvc, extractPrincipal)
 	wmsSvc := wms.NewService(pgPool, ledgerSvc)
 	wmsHandler := wms.NewHandler(wmsSvc, extractPrincipal)
+	posSvc := pos.NewService(pgPool, ledgerSvc)
+	posHandler := pos.NewHandler(posSvc, extractPrincipal)
 
 	r := chi.NewRouter()
 	r.Use(chimw.RequestID)
@@ -151,10 +154,26 @@ func main() {
 			wr.Put("/reorder-point", wmsHandler.SetReorderPoint)
 		})
 
-		pr.With(middleware.RequireModule(pgPool, "pos"), middleware.RequireRoles("OWNER", "MANAGER", "CASHIER")).
-			Get("/v1/pos/status", func(w http.ResponseWriter, r *http.Request) {
+		pr.Route("/v1/pos", func(posr chi.Router) {
+			posr.Use(middleware.RequireModule(pgPool, "pos"), middleware.RequireRoles("OWNER", "MANAGER", "CASHIER"))
+			posr.Get("/status", func(w http.ResponseWriter, r *http.Request) {
 				httpjson.WriteJSON(w, http.StatusOK, map[string]string{"module": "pos", "status": "ready"})
 			})
+			posr.Get("/registers", posHandler.ListRegisters)
+			posr.Post("/registers", posHandler.CreateRegister)
+			posr.Get("/shifts/active", posHandler.GetActiveShift)
+			posr.Post("/shifts/open", posHandler.OpenShift)
+			posr.Post("/shifts/{id}/cash-movement", posHandler.RecordCashMovement)
+			posr.Post("/shifts/{id}/close", posHandler.CloseShift)
+			posr.Get("/sync/pull", posHandler.SyncPull)
+			posr.Post("/sync/push", posHandler.SyncPush)
+			posr.Get("/orders", posHandler.ListOrders)
+			posr.Put("/supervisor-pin", posHandler.SetSupervisorPIN)
+			posr.Post("/orders/{id}/return", posHandler.ReturnOrder)
+			posr.Post("/qris/create", posHandler.CreateQRISIntent)
+			posr.Post("/qris/{id}/simulate-paid", posHandler.SimulateQRISPaid)
+			posr.Get("/qris/{id}/events", posHandler.QRISStream)
+		})
 	})
 
 	srv := &http.Server{
