@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -13,11 +12,18 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
+	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/DeAlNu/stockvera/apps/api/internal/core/auth"
+	"github.com/DeAlNu/stockvera/apps/api/internal/core/catalog"
+	"github.com/DeAlNu/stockvera/apps/api/internal/core/inventory"
+	"github.com/DeAlNu/stockvera/apps/api/internal/core/preferences"
 	"github.com/DeAlNu/stockvera/apps/api/internal/middleware"
 	"github.com/DeAlNu/stockvera/apps/api/internal/platform/config"
 	"github.com/DeAlNu/stockvera/apps/api/internal/platform/db"
+	"github.com/DeAlNu/stockvera/apps/api/internal/platform/httpjson"
+	"github.com/DeAlNu/stockvera/apps/api/internal/wms"
 )
 
 func main() {
@@ -43,14 +49,32 @@ func main() {
 	rdb := redis.NewClient(redisOpts)
 	defer func() { _ = rdb.Close() }()
 
+	extractPrincipal := func(reqCtx context.Context) (uuid.UUID, uuid.UUID, bool) {
+		p, ok := middleware.PrincipalFromContext(reqCtx)
+		if !ok {
+			return uuid.Nil, uuid.Nil, false
+		}
+		return p.UserID, p.TenantID, true
+	}
+
+	tokenSvc := auth.NewTokenService(cfg.JWTSecret, cfg.AccessTokenTTL, cfg.RefreshTokenTTL)
+	authHandler := auth.NewHandler(pgPool, tokenSvc, extractPrincipal)
+	prefHandler := preferences.NewHandler(pgPool, extractPrincipal)
+	catalogHandler := catalog.NewHandler(pgPool, extractPrincipal)
+	ledgerSvc := inventory.NewLedgerService(pgPool)
+	invHandler := inventory.NewHandler(pgPool, ledgerSvc, extractPrincipal)
+	wmsSvc := wms.NewService(pgPool, ledgerSvc)
+	wmsHandler := wms.NewHandler(wmsSvc, extractPrincipal)
+
 	r := chi.NewRouter()
 	r.Use(chimw.RequestID)
 	r.Use(chimw.RealIP)
 	r.Use(chimw.Recoverer)
+	r.Use(middleware.CORS(cfg.CORSAllowedOrigins))
 	r.Use(middleware.Locale)
 
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "stockvera-api"})
+		httpjson.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "stockvera-api"})
 	})
 
 	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
@@ -58,14 +82,14 @@ func main() {
 		defer cancel()
 
 		if err := pgPool.Ping(checkCtx); err != nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "not_ready", "dependency": "postgres"})
+			httpjson.WriteJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "not_ready", "dependency": "postgres"})
 			return
 		}
 		if err := rdb.Ping(checkCtx).Err(); err != nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "not_ready", "dependency": "redis"})
+			httpjson.WriteJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "not_ready", "dependency": "redis"})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
+		httpjson.WriteJSON(w, http.StatusOK, map[string]string{"status": "ready"})
 	})
 
 	r.Get("/v1/meta", func(w http.ResponseWriter, r *http.Request) {
@@ -74,13 +98,63 @@ func main() {
 		if loc == middleware.LocaleID {
 			msg = "API Stockvera berjalan normal."
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
+		httpjson.WriteJSON(w, http.StatusOK, map[string]any{
 			"brand":             "Stockvera",
 			"default_locale":    cfg.DefaultLocale,
 			"active_locale":     loc,
 			"supported_locales": []string{middleware.LocaleEN, middleware.LocaleID},
 			"message":           msg,
 		})
+	})
+
+	r.Post("/v1/auth/register", authHandler.Register)
+	r.Post("/v1/auth/login", authHandler.Login)
+	r.Post("/v1/auth/logout", authHandler.Logout)
+
+	r.Group(func(pr chi.Router) {
+		pr.Use(middleware.Authenticate(tokenSvc))
+
+		pr.Get("/v1/auth/me", authHandler.Me)
+		pr.Get("/v1/preferences/appearance", prefHandler.GetAppearance)
+		pr.Put("/v1/preferences/appearance", prefHandler.UpdateAppearance)
+
+		// Phase 1 Core Catalog, Tax, Pricing & Inventory Ledger Routes
+		pr.Get("/v1/locations", catalogHandler.ListLocations)
+		pr.With(middleware.RequireRoles("OWNER", "MANAGER")).Post("/v1/locations", catalogHandler.CreateLocation)
+		pr.Get("/v1/tax-profiles", catalogHandler.ListTaxProfiles)
+		pr.Get("/v1/products", catalogHandler.ListProducts)
+		pr.With(middleware.RequireRoles("OWNER", "MANAGER", "WAREHOUSE")).Post("/v1/products", catalogHandler.CreateProduct)
+		pr.With(middleware.RequireRoles("OWNER", "MANAGER", "WAREHOUSE")).Post("/v1/products/import-csv", catalogHandler.ImportCSV)
+		pr.Post("/v1/pricing/quote", catalogHandler.QuotePrice)
+
+		pr.Get("/v1/inventory/balances", invHandler.ListBalances)
+		pr.Get("/v1/inventory/ledger", invHandler.ListLedger)
+		pr.With(middleware.RequireRoles("OWNER", "MANAGER", "WAREHOUSE")).Post("/v1/inventory/movements", invHandler.RecordMovement)
+
+		pr.With(middleware.RequireModule(pgPool, "wms"), middleware.RequireRoles("OWNER", "MANAGER", "WAREHOUSE")).Route("/v1/wms", func(wr chi.Router) {
+			wr.Get("/status", func(w http.ResponseWriter, r *http.Request) {
+				httpjson.WriteJSON(w, http.StatusOK, map[string]string{"module": "wms", "status": "ready"})
+			})
+			wr.Get("/suppliers", wmsHandler.ListSuppliers)
+			wr.Post("/suppliers", wmsHandler.CreateSupplier)
+			wr.Get("/purchase-orders", wmsHandler.ListPOs)
+			wr.Post("/purchase-orders", wmsHandler.CreatePO)
+			wr.Post("/purchase-orders/{id}/grn", wmsHandler.PostGRN)
+			wr.Get("/transfers", wmsHandler.ListTransfers)
+			wr.Post("/transfers", wmsHandler.DispatchTransfer)
+			wr.Post("/transfers/{id}/receive", wmsHandler.ReceiveTransfer)
+			wr.Get("/opnames", wmsHandler.ListOpnames)
+			wr.Post("/opnames", wmsHandler.StartOpname)
+			wr.Post("/opnames/{id}/counts", wmsHandler.SubmitOpnameCounts)
+			wr.Post("/opnames/{id}/approve", wmsHandler.ApproveOpname)
+			wr.Get("/alerts/reorder", wmsHandler.ListReorderAlerts)
+			wr.Put("/reorder-point", wmsHandler.SetReorderPoint)
+		})
+
+		pr.With(middleware.RequireModule(pgPool, "pos"), middleware.RequireRoles("OWNER", "MANAGER", "CASHIER")).
+			Get("/v1/pos/status", func(w http.ResponseWriter, r *http.Request) {
+				httpjson.WriteJSON(w, http.StatusOK, map[string]string{"module": "pos", "status": "ready"})
+			})
 	})
 
 	srv := &http.Server{
@@ -102,10 +176,4 @@ func main() {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(shutdownCtx)
-}
-
-func writeJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(payload)
 }
