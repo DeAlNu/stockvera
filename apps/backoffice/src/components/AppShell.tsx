@@ -15,6 +15,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/catalog", label: dict.nav.catalog, short: "Catalog", id: "rail-catalog", icon: "box" },
     { href: "/wms", label: dict.nav.wms, short: "WMS", id: "rail-wms", icon: "truck" },
     { href: "/inventory", label: dict.nav.inventory, short: "Ledger", id: "rail-inventory", icon: "layers" },
+    { href: "/reports", label: dict.nav.reports, short: "Reports", id: "rail-reports", icon: "chart" },
+    { href: "/billing", label: dict.nav.billing, short: "Billing", id: "rail-billing", icon: "card" },
+    { href: "/settings/integrations", label: dict.nav.integrations, short: "API", id: "rail-integrations", icon: "key" },
     { href: "/settings/appearance", label: dict.nav.appearance, short: "Theme", id: "rail-appearance", icon: "sun" },
   ];
 
@@ -61,6 +64,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <path d="M12 3L3 8L12 13L21 8L12 3Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
                     <path d="M3 13L12 18L21 13" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                     <path d="M3 17.5L12 22L21 17.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                  </>
+                ) : item.icon === "chart" ? (
+                  <>
+                    <path d="M4 20V14M10 20V8M16 20V11M21 20H3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                  </>
+                ) : item.icon === "card" ? (
+                  <>
+                    <rect x="2.5" y="5.5" width="19" height="13" rx="2.5" stroke="currentColor" strokeWidth="1.8" />
+                    <path d="M2.5 10H21.5" stroke="currentColor" strokeWidth="1.8" />
+                  </>
+                ) : item.icon === "key" ? (
+                  <>
+                    <circle cx="8" cy="12" r="4" stroke="currentColor" strokeWidth="1.8" />
+                    <path d="M12 12H21M17 12V15M20 12V14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
                   </>
                 ) : (
                   <>

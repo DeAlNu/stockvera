@@ -1,0 +1,139 @@
+name: stockvera
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    mem_limit: 384m
+    env_file: .env
+    environment:
+      POSTGRES_DB: stockvera_prod
+      POSTGRES_USER: stockvera_admin
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stockvera_admin -d stockvera_prod"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    mem_limit: 128m
+    command: ["redis-server", "--maxmemory", "96mb", "--maxmemory-policy", "noeviction", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/prod/Dockerfile.api
+    restart: unless-stopped
+    mem_limit: 256m
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: deploy/prod/Dockerfile.api
+    command: ["/usr/local/bin/stockvera-worker"]
+    restart: unless-stopped
+    mem_limit: 128m
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  backoffice:
+    build:
+      context: ../..
+      dockerfile: deploy/prod/Dockerfile.web
+      args:
+        APP_NAME: backoffice
+        PORT: 3000
+        NEXT_PUBLIC_API_URL: https://stockvera.dealnu.web.id
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      APP_NAME: backoffice
+      PORT: 3000
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  pos:
+    build:
+      context: ../..
+      dockerfile: deploy/prod/Dockerfile.web
+      args:
+        APP_NAME: pos
+        PORT: 3001
+        NEXT_PUBLIC_API_URL: https://stockvera.dealnu.web.id
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      APP_NAME: pos
+      PORT: 3001
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  gateway:
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    mem_limit: 64m
+    ports:
+      - "127.0.0.1:8084:8080"
+    volumes:
+      - ./Caddyfile.internal:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - api
+      - backoffice
+      - pos
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  pgdata:
+  redisdata:

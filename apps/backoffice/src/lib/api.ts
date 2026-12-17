@@ -456,3 +456,215 @@ export async function setReorderPoint(
   return apiRequest("/v1/wms/reorder-point", { method: "PUT", body: JSON.stringify(payload) }, token, locale);
 }
 
+// Phase 4: Finance & Coretax PPN Reports
+export interface MarginABCReport {
+  summary: {
+    from_date: string;
+    to_date: string;
+    order_count: number;
+    gross_revenue: string;
+    net_revenue: string;
+    total_tax_collected: string;
+    total_cogs: string;
+    gross_profit: string;
+    gross_margin_pct: string;
+  };
+  items: Array<{
+    product_id: string;
+    sku: string;
+    name: string;
+    category_name: string;
+    base_uom_code: string;
+    qty_sold_base: string;
+    net_revenue: string;
+    total_cogs: string;
+    gross_profit: string;
+    revenue_share_pct: string;
+    cumulative_pct: string;
+    abc_class: "A" | "B" | "C";
+  }> | null;
+}
+
+export interface CoretaxRecapReport {
+  from_date: string;
+  to_date: string;
+  total_invoices: number;
+  total_dpp: string;
+  total_dpp_other_val: string;
+  total_tax: string;
+  total_gross: string;
+  profiles: Array<{
+    tax_code: string;
+    tax_name: string;
+    statutory_rate: string;
+    dpp_factor: string;
+    effective_rate: string;
+    invoice_count: number;
+    dpp_amount: string;
+    dpp_other_val_amount: string;
+    tax_amount: string;
+    gross_total: string;
+  }> | null;
+}
+
+export async function getMarginABCReport(token: string, from: string, to: string, locale: string): Promise<MarginABCReport> {
+  return apiRequest(`/v1/reports/margin-abc?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, { method: "GET" }, token, locale);
+}
+
+export async function getCoretaxPPNRecap(token: string, from: string, to: string, locale: string): Promise<CoretaxRecapReport> {
+  return apiRequest(`/v1/reports/coretax-ppn?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, { method: "GET" }, token, locale);
+}
+
+export async function downloadCoretaxCSV(token: string, from: string, to: string): Promise<string> {
+  const res = await fetch(`${API_BASE_URL}/v1/reports/coretax-ppn.csv?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return await res.text();
+}
+
+// Phase 4: SaaS Billing, Quotas & Invoices
+export interface PlanSpec {
+  code: string;
+  name: string;
+  monthly_usd: string;
+  annual_monthly_usd: string;
+  monthly_idr: string;
+  annual_monthly_idr: string;
+  wms_enabled: boolean;
+  pos_enabled: boolean;
+  public_api_enabled: boolean;
+  max_locations: number;
+  max_registers: number;
+  max_skus: number;
+  max_monthly_tx: number;
+  history_retention_days: number;
+}
+
+export interface BillingOverview {
+  subscription: {
+    plan_code: string;
+    billing_cycle: "MONTHLY" | "ANNUAL";
+    currency: "USD" | "IDR";
+    status: string;
+    provider: string;
+    trial_ends_at?: string;
+    current_period_end?: string;
+  };
+  entitlements: {
+    plan_code: string;
+    wms_enabled: boolean;
+    pos_enabled: boolean;
+    public_api_enabled: boolean;
+    max_locations: number;
+    max_registers: number;
+    max_skus: number;
+    max_monthly_tx: number;
+    history_retention_days: number;
+  };
+  usage: {
+    active_skus: number;
+    locations: number;
+    registers: number;
+    monthly_orders: number;
+    api_calls_month: number;
+  };
+  plans: PlanSpec[];
+  invoices: Array<{
+    id: string;
+    invoice_number: string;
+    plan_code: string;
+    billing_cycle: string;
+    currency: string;
+    amount: string;
+    status: string;
+    provider: string;
+    issued_at: string;
+    paid_at?: string;
+  }> | null;
+}
+
+export async function getBillingOverview(token: string, locale: string): Promise<BillingOverview> {
+  return apiRequest("/v1/billing/overview", { method: "GET" }, token, locale);
+}
+
+export async function changeBillingPlan(
+  token: string,
+  payload: { plan_code: string; billing_cycle: "MONTHLY" | "ANNUAL"; currency: "USD" | "IDR"; provider?: string },
+  locale: string
+): Promise<BillingOverview> {
+  return apiRequest("/v1/billing/change-plan", { method: "POST", body: JSON.stringify(payload) }, token, locale);
+}
+
+// Phase 4: Public API Keys & HMAC Webhooks
+export interface APIKeyItem {
+  id: string;
+  name: string;
+  key_prefix: string;
+  scopes: string[];
+  last_used_at?: string;
+  revoked_at?: string;
+  created_at: string;
+}
+
+export interface WebhookEndpointItem {
+  id: string;
+  url: string;
+  secret_hint: string;
+  event_types: string[];
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface WebhookDeliveryItem {
+  id: string;
+  endpoint_id: string;
+  endpoint_url: string;
+  event_type: string;
+  status_code?: number;
+  error_message?: string;
+  delivered_at: string;
+}
+
+export async function listAPIKeys(token: string, locale: string): Promise<{ items: APIKeyItem[] | null }> {
+  return apiRequest("/v1/integrations/api-keys", { method: "GET" }, token, locale);
+}
+
+export async function createAPIKey(
+  token: string,
+  payload: { name: string; scopes: string[] },
+  locale: string
+): Promise<{ key: APIKeyItem; plaintext_key: string }> {
+  return apiRequest("/v1/integrations/api-keys", { method: "POST", body: JSON.stringify(payload) }, token, locale);
+}
+
+export async function revokeAPIKey(token: string, id: string, locale: string): Promise<void> {
+  await apiRequest(`/v1/integrations/api-keys/${id}`, { method: "DELETE" }, token, locale);
+}
+
+export async function listWebhooks(token: string, locale: string): Promise<{ items: WebhookEndpointItem[] | null }> {
+  return apiRequest("/v1/integrations/webhooks", { method: "GET" }, token, locale);
+}
+
+export async function createWebhook(
+  token: string,
+  payload: { url: string; event_types: string[] },
+  locale: string
+): Promise<{ endpoint: WebhookEndpointItem; secret: string }> {
+  return apiRequest("/v1/integrations/webhooks", { method: "POST", body: JSON.stringify(payload) }, token, locale);
+}
+
+export async function deleteWebhook(token: string, id: string, locale: string): Promise<void> {
+  await apiRequest(`/v1/integrations/webhooks/${id}`, { method: "DELETE" }, token, locale);
+}
+
+export async function listWebhookDeliveries(token: string, locale: string): Promise<{ items: WebhookDeliveryItem[] | null }> {
+  return apiRequest("/v1/integrations/deliveries", { method: "GET" }, token, locale);
+}
+
+export async function sendTestWebhook(token: string, locale: string): Promise<{ event_id: string; status: string }> {
+  return apiRequest("/v1/integrations/webhooks/test", { method: "POST", body: "{}" }, token, locale);
+}
+
+

@@ -38,14 +38,14 @@
 | Design | [DESIGN.md](./DESIGN.md) & [packages/design-tokens/](./packages/design-tokens/) | Spatial Glass Design Freeze: Two-Layer Rule, Floating Rail, Squircle, 5 preset (`pearl`, `ceramic`, `arctic`, `smoked`, `winter`), `Geist` + `JetBrains Mono`, & WCAG Guardrail |
 | UI | [docs/ui-designs/](./docs/ui-designs/) | File desain `stockvera-uiux.figcraft`, kit 4 tema (`themes/`), 4 papan konsep visual Spatial Glass (`spatial-glass/`), & 3 arah visual awal (`directions/`) |
 | Prototype | [apps/ui-prototype/](./apps/ui-prototype/) | Live Spatial Glass Exploration Studio (`pnpm dev:prototype` di `http://127.0.0.1:4173`: 4 nuansa Spatial Glass, Shell Top Pill/Rail, Radii, Grid/List, Material, Font, POS Offline Sync, WMS Ledger, PDA 390px, Plans, `EN`/`ID`) |
-| Apps | [apps/api/](./apps/api/), [apps/backoffice/](./apps/backoffice/), [apps/pos/](./apps/pos/), [apps/print-bridge/](./apps/print-bridge/) | Go 1.24 Modular Monolith (Core + `wms` + `pos` + RLS), Go ESC/POS Print Bridge, Next.js 15 Backoffice & Offline-First POS PWA |
+| Apps | [apps/api/](./apps/api/), [apps/backoffice/](./apps/backoffice/), [apps/pos/](./apps/pos/), [apps/print-bridge/](./apps/print-bridge/), [deploy/prod/](./deploy/prod/) | Go 1.24 Modular Monolith + Outbox Worker + RLS, Go ESC/POS Print Bridge, Next.js 15 Backoffice & Offline POS PWA, Production Compose & k6 |
 
 ---
 
-## Status Implementasi: Phase 0-3 Selesai -> Siap Masuk Phase 4 (Billing, Outbox & Deployment)
+## Status Implementasi: Phase 0-4 Selesai -> Siap Deployment Produksi
 
 - **Phase 0 (Foundation):** Selesai (`DESIGN.md` Spatial Glass, `Geist` + `JetBrains Mono`, Docker PostgreSQL 17 + Redis 7, Auth Argon2id/JWT + RLS, Next.js 15 App Shells).
 - **Phase 1 (Core & Ledger):** Selesai (Migrasi `00003` + kunci immutabilitas `00004`, `core/tax` PMK 131/2024, `core/catalog` Multi-UoM/Barcode/Tier Pricing/Bulk CSV, `core/inventory.LedgerService` Moving WAC desimal eksak + deterministic locking teruji 50 worker concurrency, serta portal `/catalog` & `/inventory`).
 - **Phase 2 (WMS Module):** Selesai (Migrasi `00005` + `internal/wms`: Suppliers, PO, Partial GRN + Landed Cost, Transfers `IN_TRANSIT` & discrepancy, Blind Stock Opname + Approval, Reorder Alerts, serta portal `/wms` & Mobile PDA `/wms/pda` teruji `390x844` mobile & PostgreSQL RLS).
 - **Phase 3 (Offline-First POS PWA):** Selesai (Migrasi `00006` + `internal/pos`: Register quotas, Shift Open/Cash Movement/Blind Close, `sync/pull` & idempotent FIFO `sync/push` via `LedgerService`, Argon2id Supervisor PIN Returns, Dynamic QRIS SSE + Sandbox simulator, `packages/escpos` 58mm receipt builder, `apps/print-bridge` CORS/TCP 9100, serta POS PWA `:3001` dengan Dexie IndexedDB & 4 layout kasir teruji E2E Offline Chaos).
-- **Target Deployment (Phase 4):** `D:\Projects\dealnu-server` & `D:\Projects\dealnu-web`.
+- **Phase 4 (Reports, Billing, Public API, Webhooks & Deployment):** Selesai (Migrasi `00007`, `internal/finance` Margin/ABC & Rekap PPN Coretax CSV, `internal/billing` 5 paket + kuota + invoice, `internal/integration` API Keys SHA-256 + HMAC-SHA256 Outbox Worker + `/v1/public/*`, portal `/reports`, `/billing`, `/settings/integrations`, paket produksi `deploy/prod/` port `127.0.0.1:8084` -> `stockvera.dealnu.web.id`, dan skrip beban `tests/load/pos_wms_k6.js`).

@@ -1,0 +1,23 @@
+:8080 {
+	encode gzip zstd
+
+	handle /v1/* {
+		reverse_proxy api:8080
+	}
+
+	handle /healthz {
+		reverse_proxy api:8080
+	}
+
+	handle /readyz {
+		reverse_proxy api:8080
+	}
+
+	handle /pos* {
+		reverse_proxy pos:3001
+	}
+
+	handle {
+		reverse_proxy backoffice:3000
+	}
+}

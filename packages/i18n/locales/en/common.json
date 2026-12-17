@@ -11,6 +11,7 @@
     "pos": "Point of Sale",
     "reports": "Reports & Tax",
     "billing": "Plan & Billing",
+    "integrations": "API & Webhooks",
     "settings": "Settings",
     "appearance": "Appearance"
   },
@@ -173,5 +174,48 @@
       "enterprise": "Enterprise"
     },
     "trialBanner": "14-Day Unified Business Trial active"
+  },
+  "reports": {
+    "title": "Margin, ABC Analysis & Coretax PPN Recap",
+    "subtitle": "Exact decimal gross profit analytics across POS & inventory ledger, Pareto ABC classification, and PMK 131/2024 Coretax tax export.",
+    "grossRevenue": "Gross Revenue",
+    "netRevenue": "Net Sales (Excl. Tax)",
+    "totalCogs": "Total COGS (WAC)",
+    "grossProfit": "Gross Profit",
+    "grossMarginPct": "Gross Margin %",
+    "taxCollected": "Total Tax Collected",
+    "abcTitle": "SKU ABC Analysis (Pareto Revenue)",
+    "coretaxTitle": "PMK 131/2024 Coretax PPN Recap",
+    "downloadCsv": "Export Coretax CSV",
+    "applyFilter": "Apply Date Range",
+    "emptyRows": "No completed sales in the selected period."
+  },
+  "billingPortal": {
+    "title": "Subscription Plan, Quotas & Invoices",
+    "subtitle": "Composable SaaS licensing with Free Starter forever tier, modular standalone WMS/POS plans, or Unified Business bundle.",
+    "currentPlan": "Current Active Plan",
+    "quotaMeters": "Live Workspace Quota Usage",
+    "cycleMonthly": "Monthly",
+    "cycleAnnual": "Annual (Save 20%)",
+    "selectPlanBtn": "Switch to Plan",
+    "activePlanBadge": "Current Plan",
+    "invoicesTitle": "Billing Invoices",
+    "emptyInvoices": "No billing invoices recorded yet."
+  },
+  "integrations": {
+    "title": "Public REST API Keys & HMAC Webhooks",
+    "subtitle": "Manage scoped API keys (SHA-256 hashed) and signed outgoing webhook endpoints (HMAC-SHA256) powered by PostgreSQL Transactional Outbox.",
+    "createKeyTitle": "Create Scoped API Key",
+    "keyNamePlaceholder": "e.g. ERP Nightly Sync",
+    "createKeyBtn": "Generate API Key",
+    "copyOnceWarning": "Copy this API key now. For security, the raw secret is never displayed again:",
+    "revokeBtn": "Revoke",
+    "revokedBadge": "Revoked",
+    "registerWebhookTitle": "Register Webhook Endpoint",
+    "webhookUrlPlaceholder": "https://erp.example.com/webhooks/stockvera",
+    "registerWebhookBtn": "Add Endpoint",
+    "sendTestBtn": "Send Test Webhook",
+    "deliveriesTitle": "Recent Webhook Deliveries",
+    "emptyDeliveries": "No webhook deliveries recorded yet."
   }
 }

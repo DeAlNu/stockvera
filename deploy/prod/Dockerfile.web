@@ -1,0 +1,42 @@
+FROM node:22-alpine AS base
+RUN corepack enable && corepack prepare pnpm@10.6.5 --activate
+WORKDIR /app
+
+FROM base AS deps
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/backoffice/package.json ./apps/backoffice/
+COPY apps/pos/package.json ./apps/pos/
+COPY packages/design-tokens/package.json ./packages/design-tokens/
+COPY packages/i18n/package.json ./packages/i18n/
+COPY packages/escpos/package.json ./packages/escpos/
+RUN pnpm install --frozen-lockfile
+
+FROM deps AS builder
+ARG APP_NAME=backoffice
+ARG NEXT_PUBLIC_API_URL=https://stockvera.dealnu.web.id
+ENV NEXT_STANDALONE=true
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV NEXT_TELEMETRY_DISABLED=1
+
+COPY packages/ ./packages/
+COPY apps/${APP_NAME}/ ./apps/${APP_NAME}/
+RUN pnpm --filter @stockvera/${APP_NAME} build
+
+FROM node:22-alpine AS runner
+ARG APP_NAME=backoffice
+ARG PORT=3000
+WORKDIR /app
+ENV NODE_ENV=production
+ENV APP_NAME=$APP_NAME
+ENV PORT=$PORT
+ENV HOSTNAME=0.0.0.0
+ENV NEXT_TELEMETRY_DISABLED=1
+
+RUN adduser -D -u 10001 nextjs
+COPY --from=builder --chown=nextjs:nextjs /app/apps/${APP_NAME}/.next/standalone ./
+COPY --from=builder --chown=nextjs:nextjs /app/apps/${APP_NAME}/.next/static ./apps/${APP_NAME}/.next/static
+COPY --from=builder --chown=nextjs:nextjs /app/apps/${APP_NAME}/public ./apps/${APP_NAME}/public
+
+USER nextjs
+EXPOSE $PORT
+CMD ["sh", "-c", "node apps/${APP_NAME}/server.js"]

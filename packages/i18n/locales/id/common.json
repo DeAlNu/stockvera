@@ -11,6 +11,7 @@
     "pos": "Kasir (POS)",
     "reports": "Laporan & Pajak",
     "billing": "Paket & Langganan",
+    "integrations": "API & Webhook",
     "settings": "Pengaturan",
     "appearance": "Tampilan"
   },
@@ -173,5 +174,48 @@
       "enterprise": "Enterprise"
     },
     "trialBanner": "Uji Coba 14 Hari Unified Business sedang aktif"
+  },
+  "reports": {
+    "title": "Analisis Margin, ABC & Rekap PPN Coretax",
+    "subtitle": "Analitik laba kotor desimal eksak lintas POS dan buku besar stok, klasifikasi Pareto ABC, serta ekspor pajak PMK 131/2024.",
+    "grossRevenue": "Omzet Kotor",
+    "netRevenue": "Penjualan Bersih (Non-Pajak)",
+    "totalCogs": "Total HPP (WAC)",
+    "grossProfit": "Laba Kotor",
+    "grossMarginPct": "Margin Kotor %",
+    "taxCollected": "Total PPN Terkumpul",
+    "abcTitle": "Analisis ABC SKU (Pareto Pendapatan)",
+    "coretaxTitle": "Rekap PPN Coretax (PMK 131/2024)",
+    "downloadCsv": "Unduh CSV Coretax",
+    "applyFilter": "Terapkan Rentang Tanggal",
+    "emptyRows": "Belum ada penjualan selesai pada periode terpilih."
+  },
+  "billingPortal": {
+    "title": "Paket Langganan, Kuota & Riwayat Tagihan",
+    "subtitle": "Lisensi SaaS modular dengan paket Starter gratis selamanya, POS/WMS terpisah, atau bundling Unified Business.",
+    "currentPlan": "Paket Aktif Saat Ini",
+    "quotaMeters": "Pemakaian Kuota Workspace Langsung",
+    "cycleMonthly": "Bulanan",
+    "cycleAnnual": "Tahunan (Hemat 20%)",
+    "selectPlanBtn": "Pilih Paket",
+    "activePlanBadge": "Paket Aktif",
+    "invoicesTitle": "Riwayat Tagihan",
+    "emptyInvoices": "Belum ada tagihan tercatat."
+  },
+  "integrations": {
+    "title": "Public REST API Key & HMAC Webhook",
+    "subtitle": "Kelola API key terenkripsi SHA-256 dan endpoint webhook bertanda tangan HMAC-SHA256 melalui Transactional Outbox.",
+    "createKeyTitle": "Buat API Key Baru",
+    "keyNamePlaceholder": "mis. Sinkronisasi ERP Harian",
+    "createKeyBtn": "Buat API Key",
+    "copyOnceWarning": "Salin API key ini sekarang. Demi keamanan, kunci mentah tidak ditampilkan lagi:",
+    "revokeBtn": "Cabut",
+    "revokedBadge": "Dicabut",
+    "registerWebhookTitle": "Daftarkan Endpoint Webhook",
+    "webhookUrlPlaceholder": "https://erp.example.com/webhooks/stockvera",
+    "registerWebhookBtn": "Tambah Endpoint",
+    "sendTestBtn": "Kirim Webhook Uji",
+    "deliveriesTitle": "Riwayat Pengiriman Webhook",
+    "emptyDeliveries": "Belum ada riwayat pengiriman webhook."
   }
 }
