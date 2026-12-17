@@ -1,4 +1,4 @@
-# Stockvera — Composable Multi-Tenant WMS & Offline-First POS SaaS
+# Stockvera: Composable Multi-Tenant WMS & Offline-First POS SaaS
 
 > **Dokumentasi Arsitektur, Riset Pasar, PRD, Brand Identity & Rancangan Teknis Standar Produksi**  
 > **Brand Status:** Locked to **Stockvera** *(lihat detail visual, i18n `en`/`id`, dan skema harga di dokumen `08`)*
@@ -31,16 +31,20 @@
 | 03 | [03-system-architecture.md](./docs/03-system-architecture.md) | Diagram C4 (Context, Container, Bounded Context), Struktur Monorepo, Anti-Deadlock Row Locking, Idempotency, Transactional Outbox, Hardware ESC/POS, Observability |
 | 04 | [04-database-design.md](./docs/04-database-design.md) | ERD lengkap, Production PostgreSQL 17 DDL, RLS Policy Template, Simulasi Numerik Stock Ledger & WAC HPP, Strategi Indexing & Partitioning |
 | 05 | [05-offline-sync-and-api-spec.md](./docs/05-offline-sync-and-api-spec.md) | Skema IndexedDB (50K SKU), Protokol Pull Delta & Push FIFO Idempoten, Matriks Resolusi Konflik Offline, RFC 7807 Error, REST API `/v1` & Webhook HMAC-SHA256 |
-| 06 | [06-ui-ux-and-workflows.md](./docs/06-ui-ux-and-workflows.md) | Diagram Alur (PO->GRN, Transfer `IN_TRANSIT`, POS QRIS Checkout, Blind Opname), Wireframe Layar Kasir, Keyboard Shortcuts `F1`–`F9`, Design System |
+| 06 | [06-ui-ux-and-workflows.md](./docs/06-ui-ux-and-workflows.md) | Diagram Alur (PO->GRN, Transfer `IN_TRANSIT`, POS QRIS Checkout, Blind Opname), Layar Kasir, Design System & Kit UI/UX FigCraft (`docs/ui-designs/`) |
 | 07 | [07-security-testing-and-roadmap.md](./docs/07-security-testing-and-roadmap.md) | Threat Model Multi-Tenant, Anti-Fraud Kasir, Piramida Testing (Testcontainers, Playwright Offline Chaos, k6), Roadmap 22 Minggu (Phase 0–4), Risk Register & Estimasi Biaya Cloud |
 | 08 | [08-brand-identity-i18n-and-pricing.md](./docs/08-brand-identity-i18n-and-pricing.md) | Riset Nama Brand Global & Collision Screening, Prototipe Logo + Thermal 1-Bit (`docs/brand-assets/`), Sistem Warna WCAG, Lisensi Font SIL OFL, i18n (`en` default + `id`), & Monetisasi (Free/14-Day Trial/Paid) |
+| 09 | [09-ui-ux-research-and-design-directions.md](./docs/09-ui-ux-research-and-design-directions.md) | Audit Desain v1, Teardown 7 Referensi Industri (Square, Shopify POS, Katana, Odoo, Ramp, Mercury), Prinsip Desain 4-Lapis, & 3 Arah Visual Baru (`docs/ui-designs/directions/`) |
+| Design | [DESIGN.md](./DESIGN.md) & [packages/design-tokens/](./packages/design-tokens/) | Spatial Glass Design Freeze: Two-Layer Rule, Floating Rail, Squircle, 5 preset (`pearl`, `ceramic`, `arctic`, `smoked`, `winter`), `Geist` + `JetBrains Mono`, & WCAG Guardrail |
+| UI | [docs/ui-designs/](./docs/ui-designs/) | File desain `stockvera-uiux.figcraft`, kit 4 tema (`themes/`), 4 papan konsep visual Spatial Glass (`spatial-glass/`), & 3 arah visual awal (`directions/`) |
+| Prototype | [apps/ui-prototype/](./apps/ui-prototype/) | Live Spatial Glass Exploration Studio (`pnpm dev:prototype` di `http://127.0.0.1:4173`: 4 nuansa Spatial Glass, Shell Top Pill/Rail, Radii, Grid/List, Material, Font, POS Offline Sync, WMS Ledger, PDA 390px, Plans, `EN`/`ID`) |
+| Apps | [apps/api/](./apps/api/), [apps/backoffice/](./apps/backoffice/), [apps/pos/](./apps/pos/) | Go 1.24 Modular Monolith (Auth/RBAC/Preferences + Catalog/Multi-UoM/Tax + `LedgerService` + `wms` Module + RLS) & Next.js 15 (`Backoffice` + `POS`) |
 
 ---
 
-## Langkah Selanjutnya (Phase 0: Scaffolding)
+## Status Implementasi: Phase 0, Phase 1 & Phase 2 Selesai -> Siap Masuk Phase 3 (Offline POS PWA)
 
-Setelah dokumen rancangan ini disetujui, eksekusi implementasi dimulai dari **Phase 0**:
-1. Inisialisasi struktur monorepo (`apps/api`, `apps/backoffice`, `apps/pos`, `apps/print-bridge`, `packages/contracts`, `packages/escpos`).
-2. Setup `docker-compose.dev.yml` (PostgreSQL 17, Redis 7, MinIO/S3 lokal).
-3. Menulis migrasi awal Goose beserta kebijakan **PostgreSQL RLS** dan `sqlc` code generation.
-4. Implementasi autentikasi JWT, `tenant_entitlements` middleware, dan integration test isolasi lintas tenant.
+- **Phase 0 (Foundation):** Selesai (`DESIGN.md` Spatial Glass, `Geist` + `JetBrains Mono`, Docker PostgreSQL 17 + Redis 7, Auth Argon2id/JWT + RLS, Next.js 15 App Shells).
+- **Phase 1 (Core & Ledger):** Selesai (Migrasi `00003` + kunci immutabilitas `00004`, `core/tax` PMK 131/2024, `core/catalog` Multi-UoM/Barcode/Tier Pricing/Bulk CSV, `core/inventory.LedgerService` Moving WAC desimal eksak + deterministic locking teruji 50 worker concurrency, serta portal `/catalog` & `/inventory`).
+- **Phase 2 (WMS Module):** Selesai (Migrasi `00005` + `internal/wms`: Suppliers, PO, Partial GRN + Landed Cost, Transfers `IN_TRANSIT` & discrepancy, Blind Stock Opname + Approval, Reorder Alerts, serta portal `/wms` & Mobile PDA `/wms/pda` teruji `390x844` mobile & PostgreSQL RLS).
+- **Target Deployment (Phase 4):** `D:\Projects\dealnu-server` & `D:\Projects\dealnu-web`.

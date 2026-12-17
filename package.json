@@ -9,6 +9,7 @@
     "dev:infra:up": "powershell -ExecutionPolicy Bypass -File scripts/dev-infra.ps1 up",
     "dev:infra:down": "powershell -ExecutionPolicy Bypass -File scripts/dev-infra.ps1 down",
     "dev:infra:status": "powershell -ExecutionPolicy Bypass -File scripts/dev-infra.ps1 status",
+    "dev:prototype": "node scripts/serve-prototype.mjs",
     "dev:api": "cd apps/api && go run ./cmd/server",
     "test:api": "cd apps/api && go test -v ./..."
   }

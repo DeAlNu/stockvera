@@ -31,3 +31,8 @@ desktop.ini
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# Local developer workspace tooling (keep untracked)
+.agents/
+AGENTS.md
+.antislop-pixel/

@@ -140,3 +140,19 @@ Layar kasir dirancang untuk **kecepatan tinggi tanpa mouse** (*keyboard-first & 
 3. **High-Contrast Status Badges:**
    - `COMPLETED` / `RECEIVED` (Hijau), `IN_TRANSIT` / `PARTIALLY_RECEIVED` (Biru/Amber), `DISPUTED` / `NEGATIVE_STOCK` (Merah), `OFFLINE` (Oranye).
 4. **Zero Destructive Mistake:** Tombol *Void*, *Approve Opname*, dan *Hapus SKU* menggunakan konfirmasi eksplisit serta log audit permanen.
+
+---
+
+## 4. Aset Desain UI/UX Lengkap (FigCraft & Figma-Compatible)
+
+Seluruh rancangan UI/UX high-fidelity dibangun di **ArtCraft FigCraft** mengikuti aturan **AntiSlop** (`.agents/skills/antislop*`) dan token warna WCAG-verified Stockvera:
+
+| File / Layar | Deskripsi | Lokasi |
+| :--- | :--- | :--- |
+| **Source Native FigCraft** | File desain interaktif lengkap (5 halaman, dapat dibuka & diedit di FigCraft) | [stockvera-uiux.figcraft](./ui-designs/stockvera-uiux.figcraft) |
+| **Figma Export (`.fig`)** | Salinan `.fig` eksperimental hasil ekspor langsung FigCraft | [stockvera-uiux.fig](./ui-designs/stockvera-uiux.fig) |
+| **01 Design System & Tokens** | Palet warna WCAG, skala tipografi, tombol, multi-UoM switcher, serta state Empty/Loading/Error | [01-design-system.png](./ui-designs/01-design-system.png) |
+| **02 POS Cashier Terminal** | Layar kasir cepat keyboard-first (`F1`–`F9`), grid SKU, keranjang multi-UoM & auto wholesale tier | [02-pos-cashier.png](./ui-designs/02-pos-cashier.png) |
+| **03 POS Offline Mode & Checkout** | Banner antrean offline, pembayaran Tunai (Dynamic QRIS nonaktif aman), dan preview struk thermal 58mm 1-bit | [03-pos-offline-payment.png](./ui-designs/03-pos-offline-payment.png) |
+| **04 WMS Backoffice & Stock Ledger** | Sidebar terstruktur, metrik valuasi WAC, dan tabel `stock_ledger` immutable multi-lokasi | [04-wms-dashboard.png](./ui-designs/04-wms-dashboard.png) |
+| **05 Mobile Reflow (390×844)** | Blind Stocktake PDA, Partial GRN Receiving, dan Modular Plan + `EN/ID` & `USD/IDR` switcher | [05-mobile-warehouse-pos.png](./ui-designs/05-mobile-warehouse-pos.png) |

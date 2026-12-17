@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="pearl" data-shell="pill" data-radius="squircle" data-density="grid" data-material="glass" data-font="jakarta">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stockvera Spatial Glass Exploration Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-workspace">Skip to workspace</a>
+
+  <!-- Spatial Glass Studio Switcher Bar -->
+  <div class="theme-studio-bar" role="region" aria-label="Spatial Glass Exploration Studio">
+    <div class="theme-studio-inner">
+      <div class="theme-studio-title">
+        <span class="studio-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2L21 7V17L12 22L3 17V7L12 2Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M7 9.5L12 6.5L17 9.5L12 12.5L7 9.5Z" fill="currentColor"/>
+          </svg>
+        </span>
+        <span id="studio-label">Spatial Glass Studio:</span>
+      </div>
+
+      <div class="theme-pills" role="group" aria-label="Select Spatial Glass flavor">
+        <button type="button" class="theme-pill is-active" data-set-theme="pearl">
+          <span class="swatch-dot" style="background:#ECEFF5;border:1px solid #1D4ED8" aria-hidden="true"></span>
+          A. Pearl Daylight
+        </button>
+        <button type="button" class="theme-pill" data-set-theme="ceramic">
+          <span class="swatch-dot" style="background:#F3F1EC;border:1px solid #1E40AF" aria-hidden="true"></span>
+          B. Ceramic Warm
+        </button>
+        <button type="button" class="theme-pill" data-set-theme="arctic">
+          <span class="swatch-dot" style="background:#EAF1F2;border:1px solid #0F766E" aria-hidden="true"></span>
+          C. Arctic Mint
+        </button>
+        <button type="button" class="theme-pill" data-set-theme="smoked">
+          <span class="swatch-dot" style="background:#0B101B;border:1px solid #60A5FA" aria-hidden="true"></span>
+          D. Obsidian Smoked
+        </button>
+      </div>
+
+      <div class="theme-dna" id="theme-dna-text">
+        Pearl canvas (#ECEFF5), concentric squircle 24->16, frosted floating bar + solid cards
+      </div>
+    </div>
+
+    <div class="studio-controls-row" role="group" aria-label="Spatial Glass layout and material options">
+      <div class="ctrl-group">
+        <span class="ctrl-label">Shell:</span>
+        <button type="button" class="ctrl-btn is-active" data-set-shell="pill">Top Pill</button>
+        <button type="button" class="ctrl-btn" data-set-shell="rail">Floating Rail</button>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">Radii:</span>
+        <button type="button" class="ctrl-btn is-active" data-set-radius="squircle">Squircle 24-&gt;16</button>
+        <button type="button" class="ctrl-btn" data-set-radius="tight">Tight 16-&gt;10</button>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">POS View:</span>
+        <button type="button" class="ctrl-btn is-active" data-set-density="grid">Visual Grid</button>
+        <button type="button" class="ctrl-btn" data-set-density="list">Compact List</button>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">Material:</span>
+        <button type="button" class="ctrl-btn is-active" data-set-material="glass">Frosted Glass</button>
+        <button type="button" class="ctrl-btn" data-set-material="solid">Solid Eco</button>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">Font:</span>
+        <button type="button" class="ctrl-btn is-active" data-set-font="jakarta">Plus Jakarta</button>
+        <button type="button" class="ctrl-btn" data-set-font="geist">Geist</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-shell-frame">
+    <!-- Detached Floating Left Glass Rail (visible in Floating Rail mode) -->
+    <aside class="floating-rail" id="floating-rail" aria-label="Workspace Rail Navigation">
+      <button type="button" class="rail-btn is-active" data-rail-view="pos" title="POS Cashier">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="12" rx="2.5" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M7 20H17M12 16V20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <span class="rail-lbl">POS</span>
+      </button>
+      <button type="button" class="rail-btn" data-rail-view="wms" title="WMS Stock Ledger">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M3 7L12 3L21 7V17L12 21L3 17V7Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="M3 7L12 11L21 7M12 11V21" stroke="currentColor" stroke-width="1.8"/>
+        </svg>
+        <span class="rail-lbl">WMS</span>
+      </button>
+      <button type="button" class="rail-btn" data-rail-view="mobile" title="Mobile PDA (390px)">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="6" y="2.5" width="12" height="19" rx="2.5" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M10.5 18.5H13.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <span class="rail-lbl">PDA</span>
+      </button>
+      <button type="button" class="rail-btn" data-rail-view="plans" title="Plans & Billing">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M3 10H21" stroke="currentColor" stroke-width="1.8"/>
+        </svg>
+        <span class="rail-lbl">Plans</span>
+      </button>
+    </aside>
+
+    <div class="app-shell-main">
+      <!-- Application Header (Floating Frosted Pill Capsule) -->
+      <header class="app-header">
+    <div class="app-header-left">
+      <div class="brand-lockup">
+        <span class="brand-cube" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 36 36" fill="none">
+            <rect x="2" y="2" width="32" height="32" rx="8" fill="var(--brand-mark-bg)" stroke="var(--accent)" stroke-width="2"/>
+            <rect x="9" y="8" width="18" height="6" rx="2" fill="var(--accent)"/>
+            <rect x="9" y="16" width="8" height="11" rx="2" fill="var(--accent-strong)"/>
+            <rect x="19" y="16" width="8" height="11" rx="2" fill="var(--emerald)"/>
+          </svg>
+        </span>
+        <div>
+          <div class="brand-name">Stockvera</div>
+          <div class="brand-sub" id="outlet-subtitle">Jakarta Store A | Reg #01 | Shift #04</div>
+        </div>
+      </div>
+
+      <nav class="app-nav" aria-label="Primary Workspace Navigation">
+        <button type="button" class="nav-tab is-active" data-view="pos" id="nav-pos">POS Cashier</button>
+        <button type="button" class="nav-tab" data-view="wms" id="nav-wms">WMS Stock Ledger</button>
+        <button type="button" class="nav-tab" data-view="mobile" id="nav-mobile">Mobile PDA (390px)</button>
+        <button type="button" class="nav-tab" data-view="plans" id="nav-plans">Plans &amp; Billing</button>
+      </nav>
+    </div>
+
+    <div class="app-header-right">
+      <button type="button" class="status-pill is-online" id="btn-toggle-network" aria-pressed="false">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="network-status-label">ONLINE | SYNCED 0</span>
+      </button>
+      <button type="button" class="btn btn-ghost btn-sm hidden" id="btn-sync-now">
+        Reconnect &amp; Sync
+      </button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-locale" aria-label="Switch language">
+        EN | ID
+      </button>
+    </div>
+  </header>
+
+  <!-- Offline Alert Banner -->
+  <div class="offline-banner hidden" id="offline-banner" role="status">
+    <span id="offline-banner-text">
+      OFFLINE MODE ACTIVE: Orders are saved to local IndexedDB queue. Cash, Card EDC, and Static QRIS remain active; Dynamic QRIS is disabled offline.
+    </span>
+    <button type="button" class="btn btn-amber-solid btn-sm" id="btn-banner-sync">Reconnect &amp; Sync</button>
+  </div>
+
+  <!-- Main Workspace -->
+  <main id="main-workspace" class="main-workspace">
+    <!-- VIEW 1: POS CASHIER -->
+    <section id="view-pos" class="view-section is-active" aria-labelledby="nav-pos">
+      <div class="pos-layout">
+        <!-- Left: Catalog & Scan -->
+        <div class="pos-catalog-col">
+          <div class="search-row">
+            <label for="pos-search-input" class="sr-only">Scan barcode or search SKU</label>
+            <div class="search-box">
+              <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/>
+                <path d="M16.5 16.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+              <input id="pos-search-input" type="search" placeholder="Scan barcode or search SKU / product name..." autocomplete="off" />
+              <kbd class="keycap">F1</kbd>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-clear-search">Clear</button>
+          </div>
+
+          <div class="category-bar" role="tablist" aria-label="Product categories">
+            <button type="button" class="cat-chip is-active" data-cat="all" id="cat-all">All Items</button>
+            <button type="button" class="cat-chip" data-cat="groceries" id="cat-groceries">Groceries</button>
+            <button type="button" class="cat-chip" data-cat="beverages" id="cat-beverages">Beverages</button>
+            <button type="button" class="cat-chip" data-cat="wholesale" id="cat-wholesale">Wholesale Dus</button>
+            <button type="button" class="cat-chip" data-cat="household" id="cat-household">Household</button>
+          </div>
+
+          <div class="product-grid" id="pos-product-grid" aria-live="polite"></div>
+
+          <div class="shortcut-strip" aria-label="Keyboard shortcuts">
+            <span><kbd class="keycap">F1</kbd> <span data-i18n="scSearch">Search</span></span>
+            <span><kbd class="keycap">F3</kbd> <span data-i18n="scUnit">Switch Unit</span></span>
+            <span><kbd class="keycap">F4</kbd> <span data-i18n="scHold">Hold Cart</span></span>
+            <span><kbd class="keycap">F8</kbd> <span data-i18n="scPay">Checkout</span></span>
+            <span><kbd class="keycap">Esc</kbd> <span data-i18n="scClose">Close Modal</span></span>
+          </div>
+        </div>
+
+        <!-- Right: Active Cart -->
+        <aside class="pos-cart-col" aria-label="Active Cart">
+          <div class="cart-header">
+            <div>
+              <h1 class="cart-title" id="cart-order-number">Order #POS-TKA-0412</h1>
+              <div class="cart-meta" id="cart-customer-label">Walk-in Customer | Store A</div>
+            </div>
+            <div class="cart-header-actions">
+              <button type="button" class="btn btn-outline btn-sm" id="btn-hold-cart">
+                <span id="lbl-hold-cart">Hold</span> <kbd class="keycap">F4</kbd>
+              </button>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-open-holds">
+                <span id="lbl-held-carts">Held</span> (<span id="held-count">1</span>)
+              </button>
+            </div>
+          </div>
+
+          <div class="cart-items" id="cart-items-list"></div>
+
+          <div class="cart-footer">
+            <div class="summary-line">
+              <span id="lbl-subtotal">Subtotal</span>
+              <span class="tabular" id="val-subtotal">Rp0</span>
+            </div>
+            <div class="summary-line is-savings">
+              <span id="lbl-savings">Wholesale Tier Savings</span>
+              <span class="tabular" id="val-savings">Rp0</span>
+            </div>
+            <div class="summary-line">
+              <span id="lbl-vat">Included VAT / PPN (11% eff. PMK 131)</span>
+              <span class="tabular" id="val-vat">Rp0</span>
+            </div>
+            <div class="summary-total">
+              <span id="lbl-total-due">TOTAL DUE</span>
+              <strong class="tabular" id="val-grand-total">Rp0</strong>
+            </div>
+            <div class="checkout-actions">
+              <button type="button" class="btn btn-outline" id="btn-clear-cart">Clear Cart</button>
+              <button type="button" class="btn btn-primary btn-lg" id="btn-pay-now">
+                <span id="lbl-pay-now">Pay Now</span> <kbd class="keycap is-on-primary">F8</kbd>
+              </button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- VIEW 2: WMS STOCK LEDGER -->
+    <section id="view-wms" class="view-section hidden" aria-labelledby="nav-wms">
+      <div class="wms-header">
+        <div>
+          <h1 class="page-h1" id="wms-title">Stock Ledger &amp; Multi-Location Balance</h1>
+          <p class="page-sub" id="wms-subtitle">Immutable append-only stock ledger with Moving Weighted Average Cost (WAC) across Central Warehouse and Store A.</p>
+        </div>
+        <div class="wms-actions">
+          <button type="button" class="btn btn-outline btn-sm" id="btn-export-csv">Export CSV</button>
+          <button type="button" class="btn btn-primary" id="btn-open-grn">+ Post Goods Receipt (GRN)</button>
+        </div>
+      </div>
+
+      <!-- Visual Multi-Location Allocation Strip (Katana-inspired) -->
+      <div class="wms-kpi-grid">
+        <div class="panel kpi-featured">
+          <div class="kpi-label" id="kpi-val-lbl">MNY-1L Inventory Valuation (WAC)</div>
+          <div class="kpi-value tabular" id="kpi-valuation">Rp1,798,000</div>
+          <div class="kpi-sub tabular" id="kpi-wac-detail">174 Base PCS total | WAC Rp10,333.33 / PCS</div>
+          <div class="alloc-bar-wrap" aria-label="Stock proportion across locations">
+            <div class="alloc-bar">
+              <div class="alloc-seg is-wh" id="alloc-wh-bar" style="width:89%"></div>
+              <div class="alloc-seg is-store" id="alloc-store-bar" style="width:11%"></div>
+            </div>
+            <div class="alloc-legend">
+              <span><i class="dot is-wh" aria-hidden="true"></i> Central WH: <strong class="tabular" id="alloc-wh-qty">156 PCS</strong></span>
+              <span><i class="dot is-store" aria-hidden="true"></i> Jakarta Store A: <strong class="tabular" id="alloc-store-qty">18 PCS</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel kpi-card">
+          <div class="kpi-label" id="kpi-sync-lbl">Offline Queue Pending</div>
+          <div class="kpi-value tabular" id="kpi-pending-sync">0</div>
+          <div class="kpi-sub" id="kpi-sync-sub">All POS shifts reconciled</div>
+        </div>
+
+        <div class="panel kpi-card is-alert-card">
+          <div class="kpi-label" id="kpi-low-lbl">Low Stock Alert</div>
+          <div class="kpi-value tabular" id="kpi-low-count">1 SKU</div>
+          <div class="kpi-sub">KOP-200 (4 PCS left, Min 10)</div>
+        </div>
+      </div>
+
+      <!-- Filter + State Switcher (R-27 Empty / Loading / Error Coverage) -->
+      <div class="panel wms-toolbar">
+        <div class="filter-group" role="group" aria-label="Filter ledger events">
+          <button type="button" class="cat-chip is-active" data-ledger-filter="ALL">All Events</button>
+          <button type="button" class="cat-chip" data-ledger-filter="GRN_IN">GRN_IN</button>
+          <button type="button" class="cat-chip" data-ledger-filter="TRANSFER">TRANSFER</button>
+          <button type="button" class="cat-chip" data-ledger-filter="POS_SALE">POS_SALE</button>
+          <button type="button" class="cat-chip" data-ledger-filter="OPNAME_ADJ">OPNAME_ADJ</button>
+        </div>
+        <div class="state-group" role="group" aria-label="Preview UI data states">
+          <span class="state-lbl">UI State:</span>
+          <button type="button" class="btn btn-outline btn-sm is-selected" data-ui-state="live">Live Data</button>
+          <button type="button" class="btn btn-outline btn-sm" data-ui-state="empty">Empty</button>
+          <button type="button" class="btn btn-outline btn-sm" data-ui-state="loading">Loading</button>
+          <button type="button" class="btn btn-outline btn-sm" data-ui-state="error">Error (RFC 7807)</button>
+        </div>
+      </div>
+
+      <div class="panel table-panel" id="wms-table-container"></div>
+    </section>
+
+    <!-- VIEW 3: MOBILE PDA (390px REFLOW) -->
+    <section id="view-mobile" class="view-section hidden" aria-labelledby="nav-mobile">
+      <div class="wms-header">
+        <div>
+          <h1 class="page-h1" id="mob-title">Mobile Warehouse PDA (390px Reflow)</h1>
+          <p class="page-sub" id="mob-subtitle">Single-column touch-first workflows (>= 48px targets) for floor stocktake and receiving.</p>
+        </div>
+      </div>
+
+      <div class="mobile-showcase-grid">
+        <!-- Phone 1: Blind Stocktake -->
+        <div class="phone-frame" aria-label="Blind Stocktake Mobile View">
+          <div class="phone-topbar">
+            <span>Cycle Count | Store A</span>
+            <span class="phone-pill">PDA</span>
+          </div>
+          <div class="phone-body">
+            <div class="blind-banner" id="pda-blind-banner">
+              BLIND MODE: System balance hidden
+            </div>
+            <button type="button" class="btn btn-outline btn-sm full-w" id="btn-toggle-blind">
+              Toggle Blind / Manager View
+            </button>
+
+            <div class="phone-card">
+              <div class="sku-tag">MNY-1L</div>
+              <h2 class="phone-sku-name">Cooking Oil 1L</h2>
+              <p class="phone-sku-hint" id="pda-system-hint">Count physical units accurately before submission.</p>
+
+              <div class="pda-unit-row">
+                <button type="button" class="btn btn-primary touch-48" id="pda-unit-pcs">PCS</button>
+                <button type="button" class="btn btn-outline touch-48" id="pda-unit-dus">DUS (12)</button>
+              </div>
+
+              <div class="pda-stepper">
+                <button type="button" class="btn btn-outline touch-56" id="pda-minus" aria-label="Decrease count">-</button>
+                <span class="pda-qty tabular" id="pda-qty">18</span>
+                <button type="button" class="btn btn-primary touch-56" id="pda-plus" aria-label="Increase count">+</button>
+              </div>
+            </div>
+
+            <div class="phone-status-msg" id="pda-save-status">Session OPN-TKA-001 ready.</div>
+            <button type="button" class="btn btn-emerald touch-48 full-w" id="btn-pda-save">
+              Save Physical Count
+            </button>
+          </div>
+        </div>
+
+        <!-- Phone 2: Partial GRN Receiving -->
+        <div class="phone-frame" aria-label="Partial GRN Receiving Mobile View">
+          <div class="phone-topbar">
+            <span>Receiving | Central WH</span>
+            <span class="phone-pill">PO-0084</span>
+          </div>
+          <div class="phone-body">
+            <div class="phone-card">
+              <div class="grn-head">
+                <strong>PO-2026-0084</strong>
+                <span class="tabular" id="grn-progress-label">6 / 10 DUS (60%)</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" id="grn-progress-bar" style="width:60%"></div>
+              </div>
+            </div>
+
+            <div class="phone-card grn-scan-row">
+              <div>
+                <strong>Cooking Oil 1L (DUS)</strong>
+                <div class="muted-sm tabular" id="grn-item-count">Scanned: 6 of 10 DUS</div>
+              </div>
+              <button type="button" class="btn btn-primary touch-48" id="btn-grn-scan">+1 Scan</button>
+            </div>
+
+            <div class="phone-card grn-scan-row">
+              <div>
+                <strong>White Sugar 1kg (SAK)</strong>
+                <div class="muted-sm">Scanned: 5 of 5 SAK (Matched)</div>
+              </div>
+              <span class="badge is-emerald">100%</span>
+            </div>
+
+            <button type="button" class="btn btn-outline touch-48 full-w" id="btn-grn-reset">
+              Reset Scan Demo
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: PLANS & BILLING -->
+    <section id="view-plans" class="view-section hidden" aria-labelledby="nav-plans">
+      <div class="wms-header">
+        <div>
+          <h1 class="page-h1" id="plans-title">Modular Plans: Free Forever, 14-Day Trial &amp; Paid</h1>
+          <p class="page-sub" id="plans-subtitle">Start with a 14-day Unified Business trial (no card required), then keep Starter Free or pick WMS/POS modules.</p>
+        </div>
+        <div class="billing-toggles">
+          <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-currency">Currency: USD</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-toggle-cycle">Billing: Monthly</button>
+        </div>
+      </div>
+
+      <div class="plans-grid" id="plans-grid"></div>
+    </section>
+  </main>
+    </div>
+  </div>
+
+  <!-- Checkout Payment Modal -->
+  <div class="modal-backdrop hidden" id="modal-checkout" role="dialog" aria-modal="true" aria-labelledby="checkout-modal-title">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="checkout-modal-title">Checkout Payment</h2>
+          <p class="muted-sm" id="checkout-order-meta">Idempotency UUIDv7 ready</p>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-close-checkout">Close (Esc)</button>
+      </div>
+
+      <div class="checkout-modal-grid">
+        <div class="checkout-left">
+          <div class="pm-tabs" role="tablist" aria-label="Payment methods">
+            <button type="button" class="pm-tab is-active" data-pm="CASH">Cash</button>
+            <button type="button" class="pm-tab" data-pm="CARD_EDC">Card EDC</button>
+            <button type="button" class="pm-tab" data-pm="QRIS_STATIC">Static QRIS</button>
+            <button type="button" class="pm-tab" data-pm="QRIS_DYNAMIC" id="pm-dynamic-qris">Dynamic QRIS</button>
+          </div>
+
+          <div class="tender-box">
+            <div>
+              <span class="muted-sm">TOTAL DUE</span>
+              <div class="tender-val tabular" id="modal-total-due">Rp0</div>
+            </div>
+            <div>
+              <label for="input-cash-tendered" class="muted-sm">AMOUNT TENDERED</label>
+              <input id="input-cash-tendered" type="number" min="0" step="500" class="tender-input tabular" />
+            </div>
+          </div>
+
+          <div class="quick-cash-row">
+            <button type="button" class="btn btn-outline btn-sm" id="btn-cash-exact">Exact</button>
+            <button type="button" class="btn btn-outline btn-sm" data-cash="250000">Rp250,000</button>
+            <button type="button" class="btn btn-outline btn-sm" data-cash="300000">Rp300,000</button>
+            <button type="button" class="btn btn-outline btn-sm" data-cash="500000">Rp500,000</button>
+          </div>
+
+          <div class="change-banner" id="change-banner">
+            <span>CHANGE TO RETURN</span>
+            <strong class="tabular" id="modal-change-due">Rp0</strong>
+          </div>
+
+          <div class="checkout-confirm-row">
+            <button type="button" class="btn btn-primary btn-lg full-w" id="btn-confirm-checkout">
+              Confirm &amp; Print Receipt (Enter)
+            </button>
+          </div>
+        </div>
+
+        <div class="checkout-right">
+          <div class="receipt-label">58mm 1-Bit Thermal Receipt Preview</div>
+          <pre class="thermal-receipt" id="thermal-receipt-preview"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Goods Receipt (GRN) Modal -->
+  <div class="modal-backdrop hidden" id="modal-grn" role="dialog" aria-modal="true" aria-labelledby="grn-modal-title">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h2 id="grn-modal-title">Post Goods Receipt (MNY-1L)</h2>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-close-grn">Close (Esc)</button>
+      </div>
+      <form id="form-grn" class="grn-form">
+        <div class="form-field">
+          <label for="grn-qty-dus">Quantity Received (DUS, 1 DUS = 12 PCS)</label>
+          <input id="grn-qty-dus" type="number" min="1" max="500" value="5" required />
+        </div>
+        <div class="form-field">
+          <label for="grn-cost-dus">Purchase Cost per DUS (IDR)</label>
+          <input id="grn-cost-dus" type="number" min="1000" step="1000" value="132000" required />
+        </div>
+        <div class="grn-wac-preview" id="grn-wac-preview">New WAC preview: Rp10,500.00 / PCS</div>
+        <button type="submit" class="btn btn-emerald btn-lg full-w">Post GRN &amp; Update WAC</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Held Carts Modal -->
+  <div class="modal-backdrop hidden" id="modal-holds" role="dialog" aria-modal="true" aria-labelledby="holds-modal-title">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h2 id="holds-modal-title">Held / Parked Carts</h2>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-close-holds">Close (Esc)</button>
+      </div>
+      <div id="held-carts-list" class="held-list"></div>
+    </div>
+  </div>
+
+  <!-- Live feedback toast -->
+  <div class="toast hidden" id="app-toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
