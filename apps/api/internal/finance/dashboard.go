@@ -182,23 +182,34 @@ func (s *Service) GetDashboardSummary(ctx context.Context, tenantID uuid.UUID, d
 		// 5. Daily Sales Series
 		if err := func() error {
 			rows, qErr := tx.Query(ctx, `
-				SELECT to_char(so.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day_key,
-				       COALESCE(SUM(so.grand_total), 0) AS revenue,
-				       COALESCE(SUM(so.grand_total - so.tax_amount), 0) - COALESCE((
-				           SELECT SUM(ROUND(soi.qty_base * soi.cogs_unit_amount, 2))
-				           FROM sales_order_items soi
-				           JOIN sales_orders so2 ON so2.id = soi.sales_order_id
-				           WHERE so2.status = 'COMPLETED'
-				             AND to_char(so2.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') = to_char(so.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')
-				             AND so2.occurred_at >= $1 AND so2.occurred_at <= $2
-				       ), 0) AS profit,
-				       COUNT(*) AS orders
-				FROM sales_orders so
-				WHERE so.status = 'COMPLETED'
-				  AND so.occurred_at >= $1
-				  AND so.occurred_at <= $2
-				GROUP BY day_key
-				ORDER BY day_key ASC
+				WITH daily_orders AS (
+					SELECT to_char(occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day_key,
+					       COALESCE(SUM(grand_total), 0) AS revenue,
+					       COALESCE(SUM(grand_total - tax_amount), 0) AS net_sales,
+					       COUNT(*) AS orders
+					FROM sales_orders
+					WHERE status = 'COMPLETED'
+					  AND occurred_at >= $1
+					  AND occurred_at <= $2
+					GROUP BY day_key
+				),
+				daily_cogs AS (
+					SELECT to_char(so.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day_key,
+					       COALESCE(SUM(ROUND(soi.qty_base * soi.cogs_unit_amount, 2)), 0) AS cogs
+					FROM sales_order_items soi
+					JOIN sales_orders so ON so.id = soi.sales_order_id
+					WHERE so.status = 'COMPLETED'
+					  AND so.occurred_at >= $1
+					  AND so.occurred_at <= $2
+					GROUP BY day_key
+				)
+				SELECT o.day_key,
+				       o.revenue,
+				       o.net_sales - COALESCE(c.cogs, 0) AS profit,
+				       o.orders
+				FROM daily_orders o
+				LEFT JOIN daily_cogs c ON c.day_key = o.day_key
+				ORDER BY o.day_key ASC
 			`, from, to)
 			if qErr != nil {
 				return qErr
