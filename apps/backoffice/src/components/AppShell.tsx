@@ -4,23 +4,40 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import React from "react";
 import { useAppearance } from "@/components/AppearanceProvider";
+import { OnboardingTour } from "@/components/OnboardingTour";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { dict, locale, toggleLocale, session, signOut } = useAppearance();
+  const { dict, locale, toggleLocale, session, signOut, workspaceSettings } = useAppearance();
 
   const navItems = [
-    { href: "/", label: dict.nav.dashboard, short: "Home", id: "rail-home", icon: "home" },
-    { href: "/catalog", label: dict.nav.catalog, short: "Catalog", id: "rail-catalog", icon: "box" },
-    { href: "/wms", label: dict.nav.wms, short: "WMS", id: "rail-wms", icon: "truck" },
-    { href: "/inventory", label: dict.nav.inventory, short: "Ledger", id: "rail-inventory", icon: "layers" },
-    { href: "/reports", label: dict.nav.reports, short: "Reports", id: "rail-reports", icon: "chart" },
-    { href: "/billing", label: dict.nav.billing, short: "Billing", id: "rail-billing", icon: "card" },
-    { href: "/team", label: dict.nav.team, short: "Team", id: "rail-team", icon: "users" },
-    { href: "/settings/integrations", label: dict.nav.integrations, short: "API", id: "rail-integrations", icon: "key" },
-    { href: "/settings/appearance", label: dict.nav.appearance, short: "Theme", id: "rail-appearance", icon: "sun" },
+    { href: "/", label: dict.nav.dashboard, short: dict.nav.short.dashboard, id: "rail-home", icon: "home" },
+    { href: "/catalog", label: dict.nav.catalog, short: dict.nav.short.catalog, id: "rail-catalog", icon: "box" },
+    { href: "/wms", label: dict.nav.wms, short: dict.nav.short.wms, id: "rail-wms", icon: "truck" },
+    { href: "/inventory", label: dict.nav.inventory, short: dict.nav.short.inventory, id: "rail-inventory", icon: "layers" },
+    { href: "/reports", label: dict.nav.reports, short: dict.nav.short.reports, id: "rail-reports", icon: "chart" },
+    { href: "/settings", label: dict.nav.settings, short: dict.nav.short.settings, id: "rail-settings", icon: "gear" },
+    { href: "/help", label: dict.nav.help, short: dict.nav.short.help, id: "rail-help", icon: "help" },
   ];
+
+  if (workspaceSettings.show_billing_nav) {
+    navItems.splice(5, 0, {
+      href: "/billing",
+      label: dict.nav.billing,
+      short: dict.nav.short.billing,
+      id: "rail-billing",
+      icon: "card",
+    });
+  }
+
+  function isNavActive(href: string): boolean {
+    if (href === "/") return pathname === "/";
+    if (href === "/settings") {
+      return pathname.startsWith("/settings") || pathname.startsWith("/team");
+    }
+    return pathname.startsWith(href);
+  }
 
   async function handleSignOut() {
     await signOut();
@@ -31,7 +48,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="sv-shell-frame">
       <aside className="sv-floating-rail" aria-label="Workspace Floating Rail">
         {navItems.map((item) => {
-          const active = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href));
+          const active = isNavActive(item.href);
           return (
             <Link
               key={item.href}
@@ -67,31 +84,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <path d="M3 17.5L12 22L21 17.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                   </>
                 ) : item.icon === "chart" ? (
-                  <>
-                    <path d="M4 20V14M10 20V8M16 20V11M21 20H3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                  </>
+                  <path d="M4 20V14M10 20V8M16 20V11M21 20H3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
                 ) : item.icon === "card" ? (
                   <>
                     <rect x="2.5" y="5.5" width="19" height="13" rx="2.5" stroke="currentColor" strokeWidth="1.8" />
                     <path d="M2.5 10H21.5" stroke="currentColor" strokeWidth="1.8" />
                   </>
-                ) : item.icon === "users" ? (
+                ) : item.icon === "help" ? (
                   <>
-                    <circle cx="9" cy="8.5" r="3" stroke="currentColor" strokeWidth="1.8" />
-                    <path d="M3.5 19C3.5 15.96 5.96 13.5 9 13.5C12.04 13.5 14.5 15.96 14.5 19" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                    <path d="M16 11C17.66 11 19 9.66 19 8C19 6.34 17.66 5 16 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                    <path d="M17.5 14.2C19.3 14.8 20.5 16.5 20.5 18.8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                  </>
-                ) : item.icon === "key" ? (
-                  <>
-                    <circle cx="8" cy="12" r="4" stroke="currentColor" strokeWidth="1.8" />
-                    <path d="M12 12H21M17 12V15M20 12V14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                    <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.8" />
+                    <path d="M9.5 9.5C9.5 8.1 10.6 7 12 7C13.4 7 14.5 8.1 14.5 9.4C14.5 10.6 13.4 11.2 12.4 11.8C12.1 12 12 12.3 12 13V13.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                    <circle cx="12" cy="16.8" r="1" fill="currentColor" />
                   </>
                 ) : (
                   <>
-                    <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="1.8" />
+                    <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8" />
                     <path
-                      d="M12 2V5M12 19V22M4.93 4.93L7.05 7.05M16.95 16.95L19.07 19.07M2 12H5M19 12H22M4.93 19.07L7.05 16.95M16.95 7.05L19.07 4.93"
+                      d="M12 2V4.5M12 19.5V22M4.93 4.93L6.7 6.7M17.3 17.3L19.07 19.07M2 12H4.5M19.5 12H22M4.93 19.07L6.7 17.3M17.3 6.7L19.07 4.93"
                       stroke="currentColor"
                       strokeWidth="1.8"
                       strokeLinecap="round"
@@ -128,7 +137,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`sv-pill-link ${pathname === item.href ? "is-active" : ""}`}
+                  className={`sv-pill-link ${isNavActive(item.href) ? "is-active" : ""}`}
                 >
                   {item.label}
                 </Link>
@@ -154,6 +163,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <main>{children}</main>
       </div>
+
+      {session ? <OnboardingTour /> : null}
     </div>
   );
 }

@@ -14,7 +14,18 @@
     "team": "Tim & Akses",
     "integrations": "API & Webhook",
     "settings": "Pengaturan",
-    "appearance": "Tampilan"
+    "appearance": "Tampilan",
+    "help": "Bantuan & Panduan",
+    "short": {
+      "dashboard": "Beranda",
+      "catalog": "Katalog",
+      "wms": "Gudang",
+      "inventory": "Kartu Stok",
+      "reports": "Laporan",
+      "settings": "Pengaturan",
+      "help": "Bantuan",
+      "billing": "Paket"
+    }
   },
   "catalog": {
     "title": "Katalog, Multi-Satuan & Profil Pajak",
@@ -268,5 +279,78 @@
     "seeding": "Mengisi simulasi data toko...",
     "success": "Simulasi lengkap berhasil dimuat ke WMS, batch FEFO, shift POS, dan marketplace.",
     "alreadySeeded": "Data simulasi workspace sudah tersedia."
+  },
+  "common": {
+    "searchPlaceholder": "Cari kata kunci, SKU, atau nomor referensi...",
+    "searchBtn": "Cari",
+    "clearBtn": "Reset",
+    "sortBy": "Urutkan",
+    "groupBy": "Kelompokkan",
+    "noGroup": "Tanpa Pengelompokan",
+    "exportCsv": "Unduh CSV",
+    "exportXlsx": "Unduh Excel (.xlsx)",
+    "page": "Halaman",
+    "of": "dari",
+    "rowsPerPage": "Baris per halaman",
+    "showing": "Menampilkan",
+    "prev": "Sebelumnya",
+    "next": "Berikutnya",
+    "saving": "Menyimpan...",
+    "saved": "Tersimpan",
+    "cancel": "Batal",
+    "close": "Tutup",
+    "expandForm": "Buka Form Input",
+    "collapseForm": "Tutup Form",
+    "refreshing": "Memuat pembaruan..."
+  },
+  "dashboard": {
+    "title": "Pusat Komando Operasional & Analitik",
+    "subtitle": "Sinyal kesehatan stok & kedaluwarsa secara langsung, tren omzet vs laba kotor, serta distribusi valuasi.",
+    "periodLabel": "Rentang Hari",
+    "chartTypeLabel": "Model Grafik",
+    "customizeBtn": "Atur Widget",
+    "smartSignalsTitle": "Sinyal Pintar Stok & Kedaluwarsa",
+    "salesTrendTitle": "Tren Omzet vs Laba Kotor Harian",
+    "categoryValTitle": "Valuasi Persediaan per Kategori",
+    "locationValTitle": "Nilai Stok per Lokasi",
+    "movementsTitle": "Aktivitas Mutasi Kartu Stok",
+    "noSalesYet": "Belum ada transaksi POS selesai pada rentang tanggal terpilih.",
+    "hoverHint": "Arahkan kursor pada grafik untuk melihat rincian angka dan penjelasan data."
+  },
+  "settingsHub": {
+    "title": "Pengaturan & Konfigurasi Workspace",
+    "subtitle": "Pusat kendali perilaku form & pencarian, tema tampilan, manajemen staf, pengarsipan audit log, serta integrasi.",
+    "tabGeneral": "Umum & UX",
+    "tabAppearance": "Tema & Tampilan",
+    "tabTeam": "Tim & Akses",
+    "tabAudit": "Log Aktivitas Staf",
+    "tabIntegrations": "API & Marketplace",
+    "tabBilling": "Paket & Langganan",
+    "saveBtn": "Simpan Pengaturan",
+    "replayTourBtn": "Putar Ulang Tur Panduan"
+  },
+  "audit": {
+    "title": "Pemantauan Aktivitas Staf & Arsip (Owner)",
+    "subtitle": "Lacak detail aksi mutasi staf di katalog, gudang, kasir POS, dan konfigurasi dengan pengarsipan berkala.",
+    "ownerOnlyNote": "Khusus hanya dapat diakses oleh akun Owner Workspace.",
+    "archiveNowBtn": "Arsipkan & Rekap Sekarang",
+    "archiving": "Mengarsipkan log...",
+    "advisoryTitle": "Panduan Kebijakan Arsip & Dampak Performa",
+    "advisoryBody": "Interval arsip singkat (mis. 1-7 hari) menjaga ukuran tabel aktif tetap kecil dan kueri cepat saat transaksi ramai. Sebaliknya, menumpuk log terlalu lama mempercepat query lintas bulan secara langsung tetapi memperbesar beban memori dan index database.",
+    "archivesTitle": "Riwayat Arsip Log Aktivitas",
+    "emptyLogs": "Belum ada catatan aktivitas staf yang cocok dengan filter.",
+    "emptyArchives": "Belum ada arsip periode yang dibuat."
+  },
+  "helpCenter": {
+    "title": "Pusat Bantuan & Cara Kerja Sistem",
+    "subtitle": "Pelajari mekanisme Stockvera di balik layar: isolasi multi-tenant RLS, stock_ledger append-only, Moving WAC, PPN PMK 131/2024, POS offline otomatis, dan konfigurasi.",
+    "replayTourBtn": "Mulai Panduan Interaktif"
+  },
+  "onboarding": {
+    "skipBtn": "Lewati Panduan",
+    "backBtn": "Kembali",
+    "nextBtn": "Lanjut",
+    "finishBtn": "Selesai",
+    "stepLabel": "Langkah"
   }
 }

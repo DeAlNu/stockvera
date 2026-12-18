@@ -29,6 +29,7 @@ import {
   type PushOrderPayload,
 } from "../lib/db";
 import {
+  API_BASE_URL,
   closeShift,
   createQRISIntent,
   getActiveShift,
@@ -80,13 +81,14 @@ export default function PosTerminalPage() {
   const [queuedOrders, setQueuedOrders] = useState<OfflineOrderQueueRecord[]>([]);
 
   const [browserOnline, setBrowserOnline] = useState(true);
-  const [simulateOffline, setSimulateOffline] = useState(false);
-  const isOffline = !browserOnline || simulateOffline;
+  const [serverReachable, setServerReachable] = useState(true);
+  const isOffline = !browserOnline || !serverReachable;
   const [syncing, setSyncing] = useState(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
   const [viewMode, setViewMode] = useState<PosViewMode>("visual_grid");
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [cart, setCart] = useState<CartItemSnapshot[]>([]);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -233,14 +235,49 @@ export default function PosTerminalPage() {
     }
   }, [session, isOffline, locale, selectedLocationId, runSyncPull, reloadFromDexie]);
 
-  // Bootstrap session + service worker + network listeners.
+  // Bootstrap session + service worker + automatic network & /healthz heartbeat listeners.
   useEffect(() => {
     if (typeof window === "undefined") return;
     setBrowserOnline(navigator.onLine);
-    const onOnline = () => setBrowserOnline(true);
-    const onOffline = () => setBrowserOnline(false);
+
+    const probeServer = async () => {
+      if (!navigator.onLine) {
+        setServerReachable(false);
+        return;
+      }
+      const ctrl = new AbortController();
+      const t = window.setTimeout(() => ctrl.abort(), 4000);
+      try {
+        const res = await fetch(`${API_BASE_URL}/healthz`, {
+          method: "GET",
+          cache: "no-store",
+          signal: ctrl.signal,
+        });
+        setServerReachable(res.ok);
+      } catch {
+        setServerReachable(false);
+      } finally {
+        window.clearTimeout(t);
+      }
+    };
+
+    const onOnline = () => {
+      setBrowserOnline(true);
+      void probeServer();
+    };
+    const onOffline = () => {
+      setBrowserOnline(false);
+      setServerReachable(false);
+    };
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
+
+    void probeServer();
+    const hbTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void probeServer();
+      }
+    }, 15000);
 
     if ("serviceWorker" in navigator) {
       const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
@@ -262,10 +299,18 @@ export default function PosTerminalPage() {
     }
 
     return () => {
+      window.clearInterval(hbTimer);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
     };
   }, [applyPreferences]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+    }, 250);
+    return () => window.clearTimeout(t);
+  }, [searchQuery]);
 
   // Initialize locations, registers, shift, and initial Dexie hydration once signed in.
   useEffect(() => {
@@ -347,7 +392,7 @@ export default function PosTerminalPage() {
       balByProd.set(b.product_id, b);
     }
 
-    const q = searchQuery.trim().toLowerCase();
+    const q = debouncedSearch.trim().toLowerCase();
     const out: CatalogItemView[] = [];
     for (const product of products) {
       if (selectedCategory !== "ALL" && product.category_name !== selectedCategory) continue;
@@ -370,7 +415,7 @@ export default function PosTerminalPage() {
       });
     }
     return out;
-  }, [products, uoms, balances, barcodes, searchQuery, selectedCategory]);
+  }, [products, uoms, balances, barcodes, debouncedSearch, selectedCategory]);
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -853,15 +898,13 @@ export default function PosTerminalPage() {
             </div>
           </div>
           {session && (
-            <button
-              type="button"
+            <span
+              id="pos-connection-status"
               className={`pos-badge ${isOffline ? "pos-badge-offline" : "pos-badge-online"}`}
-              style={{ cursor: "pointer" }}
-              onClick={() => setSimulateOffline((prev) => !prev)}
+              aria-live="polite"
             >
               {syncing ? dict.pos.status.syncing : isOffline ? dict.pos.status.offline : dict.pos.status.online}
-              {" "}({dict.pos.actions.simulateOffline}: {simulateOffline ? "ON" : "OFF"})
-            </button>
+            </span>
           )}
           {session && queuedOrders.length > 0 && (
             <span className="pos-badge pos-badge-offline numeric-cell">

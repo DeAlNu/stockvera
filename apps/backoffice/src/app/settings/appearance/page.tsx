@@ -14,6 +14,7 @@ import Link from "next/link";
 import React, { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useAppearance } from "@/components/AppearanceProvider";
+import { SettingsTabs } from "@/components/SettingsTabs";
 import { updateAppearance } from "@/lib/api";
 
 const THEME_OPTIONS: Array<{ key: ThemePreset; label: string; descEN: string; descID: string; swatch: string }> = [
@@ -147,6 +148,8 @@ export default function AppearanceSettingsPage() {
             {saving ? "..." : dict.appearance.saveBtn}
           </button>
         </section>
+
+        <SettingsTabs />
 
         {errorMsg ? (
           <div className="sv-error-box" role="alert" id="appearance-error-banner">

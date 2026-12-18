@@ -230,9 +230,41 @@ export async function listTaxProfiles(token: string, locale: string): Promise<{ 
   return apiRequest("/v1/tax-profiles", { method: "GET" }, token, locale);
 }
 
-export async function listProducts(token: string, q: string, locale: string): Promise<{ items: ProductItem[] }> {
-  const qs = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
-  return apiRequest(`/v1/products${qs}`, { method: "GET" }, token, locale);
+export interface ProductQueryOptions {
+  q?: string;
+  category?: string;
+  tax_code?: string;
+  sort_by?: string;
+  sort_dir?: "asc" | "desc";
+  page?: number;
+  page_size?: number;
+  signal?: AbortSignal;
+}
+
+export interface PaginatedProductsResponse {
+  items: ProductItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
+export async function listProducts(
+  token: string,
+  qOrOpts: string | ProductQueryOptions,
+  locale: string
+): Promise<PaginatedProductsResponse> {
+  const opts: ProductQueryOptions = typeof qOrOpts === "string" ? { q: qOrOpts } : qOrOpts;
+  const params = new URLSearchParams();
+  if (opts.q?.trim()) params.set("q", opts.q.trim());
+  if (opts.category?.trim()) params.set("category", opts.category.trim());
+  if (opts.tax_code?.trim()) params.set("tax_code", opts.tax_code.trim());
+  if (opts.sort_by) params.set("sort_by", opts.sort_by);
+  if (opts.sort_dir) params.set("sort_dir", opts.sort_dir);
+  if (opts.page) params.set("page", String(opts.page));
+  if (opts.page_size) params.set("page_size", String(opts.page_size));
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  return apiRequest(`/v1/products${qs}`, { method: "GET", signal: opts.signal }, token, locale);
 }
 
 export async function createProduct(
@@ -264,13 +296,59 @@ export async function importProductsCSV(
   return apiRequest("/v1/products/import-csv", { method: "POST", body: JSON.stringify({ csv }) }, token, locale);
 }
 
-export async function listBalances(token: string, locale: string): Promise<{ items: BalanceItem[]; total_valuation: string }> {
-  return apiRequest("/v1/inventory/balances", { method: "GET" }, token, locale);
+export interface BalanceQueryOptions {
+  q?: string;
+  location_id?: string;
+  sort_by?: string;
+  sort_dir?: "asc" | "desc";
+  page?: number;
+  page_size?: number;
+  signal?: AbortSignal;
 }
 
-export async function listLedger(token: string, txType: string, locale: string): Promise<{ items: LedgerEntryItem[] }> {
-  const qs = txType && txType !== "ALL" ? `?tx_type=${encodeURIComponent(txType)}` : "";
-  return apiRequest(`/v1/inventory/ledger${qs}`, { method: "GET" }, token, locale);
+export async function listBalances(
+  token: string,
+  locale: string,
+  opts: BalanceQueryOptions = {}
+): Promise<{ items: BalanceItem[]; total_valuation: string; total: number; page: number; page_size: number; total_pages: number }> {
+  const params = new URLSearchParams();
+  if (opts.q?.trim()) params.set("q", opts.q.trim());
+  if (opts.location_id) params.set("location_id", opts.location_id);
+  if (opts.sort_by) params.set("sort_by", opts.sort_by);
+  if (opts.sort_dir) params.set("sort_dir", opts.sort_dir);
+  if (opts.page) params.set("page", String(opts.page));
+  if (opts.page_size) params.set("page_size", String(opts.page_size));
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  return apiRequest(`/v1/inventory/balances${qs}`, { method: "GET", signal: opts.signal }, token, locale);
+}
+
+export interface LedgerQueryOptions {
+  tx_type?: string;
+  location_id?: string;
+  q?: string;
+  sort_by?: string;
+  sort_dir?: "asc" | "desc";
+  page?: number;
+  page_size?: number;
+  signal?: AbortSignal;
+}
+
+export async function listLedger(
+  token: string,
+  txTypeOrOpts: string | LedgerQueryOptions,
+  locale: string
+): Promise<{ items: LedgerEntryItem[]; total: number; page: number; page_size: number; total_pages: number }> {
+  const opts: LedgerQueryOptions = typeof txTypeOrOpts === "string" ? { tx_type: txTypeOrOpts } : txTypeOrOpts;
+  const params = new URLSearchParams();
+  if (opts.tx_type && opts.tx_type !== "ALL") params.set("tx_type", opts.tx_type);
+  if (opts.location_id) params.set("location_id", opts.location_id);
+  if (opts.q?.trim()) params.set("q", opts.q.trim());
+  if (opts.sort_by) params.set("sort_by", opts.sort_by);
+  if (opts.sort_dir) params.set("sort_dir", opts.sort_dir);
+  if (opts.page) params.set("page", String(opts.page));
+  if (opts.page_size) params.set("page_size", String(opts.page_size));
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  return apiRequest(`/v1/inventory/ledger${qs}`, { method: "GET", signal: opts.signal }, token, locale);
 }
 
 export async function recordMovement(
@@ -879,6 +957,210 @@ export interface DemoSeedResult {
 export async function seedDemoSimulation(token: string, locale: string): Promise<DemoSeedResult> {
   return apiRequest("/v1/demo/seed", { method: "POST", body: "{}" }, token, locale);
 }
+
+// Phase 6: Workspace UX Settings, Executive Dashboard, and Owner Activity Audit
+export interface WorkspaceSettings {
+  default_forms_expanded: boolean;
+  search_debounce_ms: number;
+  default_page_size: number;
+  audit_auto_archive_enabled: boolean;
+  audit_archive_interval_days: number;
+  audit_retention_days: number;
+  show_billing_nav: boolean;
+  low_stock_warn_pct: number;
+  expiry_warn_days: number;
+  expiry_critical_days: number;
+  updated_at?: string;
+}
+
+export interface DashboardWidgetConfig {
+  visible_widgets: string[];
+  chart_days: number;
+  chart_type: "bar" | "line" | "area";
+}
+
+export interface UXPreferences {
+  onboarding_completed: boolean;
+  dashboard_config: DashboardWidgetConfig;
+}
+
+export async function getWorkspaceSettings(token: string, locale: string, signal?: AbortSignal): Promise<WorkspaceSettings> {
+  return apiRequest("/v1/settings/workspace", { method: "GET", signal }, token, locale);
+}
+
+export async function updateWorkspaceSettings(
+  token: string,
+  payload: WorkspaceSettings,
+  locale: string
+): Promise<WorkspaceSettings> {
+  return apiRequest("/v1/settings/workspace", { method: "PUT", body: JSON.stringify(payload) }, token, locale);
+}
+
+export async function getUXPreferences(token: string, locale: string, signal?: AbortSignal): Promise<UXPreferences> {
+  return apiRequest("/v1/preferences/ux", { method: "GET", signal }, token, locale);
+}
+
+export async function updateUXPreferences(
+  token: string,
+  payload: UXPreferences,
+  locale: string
+): Promise<UXPreferences> {
+  return apiRequest("/v1/preferences/ux", { method: "PUT", body: JSON.stringify(payload) }, token, locale);
+}
+
+export interface DashboardSummary {
+  days: number;
+  from_date: string;
+  to_date: string;
+  kpis: {
+    total_skus: number;
+    total_valuation: string;
+    revenue_period: string;
+    gross_profit_period: string;
+    gross_margin_pct: string;
+    orders_period: number;
+    low_stock_count: number;
+    out_of_stock_count: number;
+    critical_expiry_count: number;
+    near_expiry_count: number;
+    in_transit_count: number;
+  };
+  alerts: Array<{
+    code: string;
+    severity: "CRITICAL" | "WARNING" | "INFO" | "HEALTHY" | string;
+    title_en: string;
+    title_id: string;
+    detail_en: string;
+    detail_id: string;
+    count: number;
+    href: string;
+  }>;
+  daily_sales: Array<{
+    date: string;
+    revenue: string;
+    profit: string;
+    orders: number;
+  }>;
+  valuation_by_category: Array<{
+    category: string;
+    valuation: string;
+    sku_count: number;
+    total_qty: string;
+  }>;
+  valuation_by_location: Array<{
+    location_code: string;
+    location_name: string;
+    valuation: string;
+    sku_count: number;
+  }>;
+  movements_by_type: Array<{
+    tx_type: string;
+    count: number;
+    total_qty_abs: string;
+  }>;
+}
+
+export async function getDashboardSummary(
+  token: string,
+  days: number,
+  locale: string,
+  signal?: AbortSignal
+): Promise<DashboardSummary> {
+  return apiRequest(`/v1/reports/dashboard-summary?days=${days}`, { method: "GET", signal }, token, locale);
+}
+
+export interface AuditLogItem {
+  id: string;
+  actor_user_id?: string;
+  actor_name: string;
+  actor_email: string;
+  actor_role: string;
+  action: string;
+  resource_type: string;
+  resource_id: string;
+  summary: string;
+  metadata: Record<string, unknown>;
+  ip_address: string;
+  occurred_at: string;
+}
+
+export interface AuditLogPage {
+  items: AuditLogItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
+export interface AuditArchiveSummary {
+  id: string;
+  period_start: string;
+  period_end: string;
+  record_count: number;
+  summary_by_action: Record<string, number>;
+  summary_by_actor: Record<string, number>;
+  archived_by_user_id?: string;
+  archived_at: string;
+}
+
+export interface AuditArchiveDetail extends AuditArchiveSummary {
+  archived_entries: AuditLogItem[];
+}
+
+export async function listAuditLogs(
+  token: string,
+  opts: {
+    actor_id?: string;
+    action?: string;
+    q?: string;
+    from?: string;
+    to?: string;
+    sort_by?: string;
+    sort_dir?: "asc" | "desc";
+    page?: number;
+    page_size?: number;
+    signal?: AbortSignal;
+  },
+  locale: string
+): Promise<AuditLogPage> {
+  const params = new URLSearchParams();
+  if (opts.actor_id) params.set("actor_id", opts.actor_id);
+  if (opts.action) params.set("action", opts.action);
+  if (opts.q?.trim()) params.set("q", opts.q.trim());
+  if (opts.from) params.set("from", opts.from);
+  if (opts.to) params.set("to", opts.to);
+  if (opts.sort_by) params.set("sort_by", opts.sort_by);
+  if (opts.sort_dir) params.set("sort_dir", opts.sort_dir);
+  if (opts.page) params.set("page", String(opts.page));
+  if (opts.page_size) params.set("page_size", String(opts.page_size));
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  return apiRequest(`/v1/audit/logs${qs}`, { method: "GET", signal: opts.signal }, token, locale);
+}
+
+export async function listAuditArchives(
+  token: string,
+  locale: string,
+  signal?: AbortSignal
+): Promise<{ items: AuditArchiveSummary[] }> {
+  return apiRequest("/v1/audit/archives", { method: "GET", signal }, token, locale);
+}
+
+export async function getAuditArchive(
+  token: string,
+  id: string,
+  locale: string
+): Promise<AuditArchiveDetail> {
+  return apiRequest(`/v1/audit/archives/${id}`, { method: "GET" }, token, locale);
+}
+
+export async function archiveAuditNow(
+  token: string,
+  olderThanDays: number,
+  locale: string
+): Promise<AuditArchiveSummary> {
+  return apiRequest("/v1/audit/archive-now", { method: "POST", body: JSON.stringify({ older_than_days: olderThanDays }) }, token, locale);
+}
+
 
 
 

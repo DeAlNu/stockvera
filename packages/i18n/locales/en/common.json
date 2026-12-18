@@ -14,7 +14,18 @@
     "team": "Team & Roles",
     "integrations": "API & Webhooks",
     "settings": "Settings",
-    "appearance": "Appearance"
+    "appearance": "Appearance",
+    "help": "Help & Guide",
+    "short": {
+      "dashboard": "Home",
+      "catalog": "Catalog",
+      "wms": "WMS",
+      "inventory": "Ledger",
+      "reports": "Reports",
+      "settings": "Settings",
+      "help": "Help",
+      "billing": "Plan"
+    }
   },
   "catalog": {
     "title": "Catalog, Multi-UoM & Tax Profiles",
@@ -268,5 +279,78 @@
     "seeding": "Seeding demo store simulation...",
     "success": "Complete store simulation loaded across WMS, FEFO batches, POS shifts, and marketplaces.",
     "alreadySeeded": "Workspace simulation data is already populated."
+  },
+  "common": {
+    "searchPlaceholder": "Search keywords, SKU, reference...",
+    "searchBtn": "Search",
+    "clearBtn": "Clear",
+    "sortBy": "Sort by",
+    "groupBy": "Group by",
+    "noGroup": "No Grouping",
+    "exportCsv": "Export CSV",
+    "exportXlsx": "Export Excel (.xlsx)",
+    "page": "Page",
+    "of": "of",
+    "rowsPerPage": "Rows per page",
+    "showing": "Showing",
+    "prev": "Previous",
+    "next": "Next",
+    "saving": "Saving...",
+    "saved": "Saved",
+    "cancel": "Cancel",
+    "close": "Close",
+    "expandForm": "Show Input Form",
+    "collapseForm": "Hide Form",
+    "refreshing": "Refreshing data..."
+  },
+  "dashboard": {
+    "title": "Executive Operations Command",
+    "subtitle": "Live stock health signals, revenue vs COGS trends, and valuation distribution across locations.",
+    "periodLabel": "Window",
+    "chartTypeLabel": "Chart Style",
+    "customizeBtn": "Customize Widgets",
+    "smartSignalsTitle": "Live Stock & Expiry Smart Signals",
+    "salesTrendTitle": "Daily Revenue vs Gross Profit",
+    "categoryValTitle": "Inventory Valuation by Category",
+    "locationValTitle": "Stock Value by Location",
+    "movementsTitle": "Stock Ledger Activity Mix",
+    "noSalesYet": "No completed POS sales in the selected date range yet.",
+    "hoverHint": "Hover any bar or point to inspect exact values and breakdown."
+  },
+  "settingsHub": {
+    "title": "Workspace Settings & Configuration",
+    "subtitle": "Centralize UX defaults, appearance themes, staff access, audit archival policies, and marketplace connections.",
+    "tabGeneral": "General & UX",
+    "tabAppearance": "Theme & Display",
+    "tabTeam": "Team & Access",
+    "tabAudit": "Staff Audit Log",
+    "tabIntegrations": "API & Channels",
+    "tabBilling": "Subscription Plan",
+    "saveBtn": "Save Workspace Settings",
+    "replayTourBtn": "Replay Onboarding Tour"
+  },
+  "audit": {
+    "title": "Owner Staff Activity Monitor & Archives",
+    "subtitle": "Track detailed mutating actions by staff across catalog, warehouse, POS, and team settings with periodic archival.",
+    "ownerOnlyNote": "Strictly restricted to Workspace Owner role.",
+    "archiveNowBtn": "Archive & Recap Now",
+    "archiving": "Archiving logs...",
+    "advisoryTitle": "Archival Policy & Performance Trade-off Advisory",
+    "advisoryBody": "Shorter archive intervals (e.g. 1-7 days) keep active log queries fast for high-volume stores, while keeping long unarchived history in the live table speeds direct cross-month queries at the cost of larger database memory and indexes.",
+    "archivesTitle": "Archived Log Periods",
+    "emptyLogs": "No staff activity records match the selected filters.",
+    "emptyArchives": "No archived snapshots created yet."
+  },
+  "helpCenter": {
+    "title": "Help Center & System Architecture Guide",
+    "subtitle": "Understand how Stockvera handles stock immutability, Moving WAC, PMK 131/2024 taxes, offline POS sync, and settings.",
+    "replayTourBtn": "Start Interactive Tour"
+  },
+  "onboarding": {
+    "skipBtn": "Skip Tutorial",
+    "backBtn": "Back",
+    "nextBtn": "Next",
+    "finishBtn": "Finish Tour",
+    "stepLabel": "Step"
   }
 }
