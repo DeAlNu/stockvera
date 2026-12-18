@@ -6,10 +6,12 @@ import { AppShell } from "@/components/AppShell";
 import { useAppearance } from "@/components/AppearanceProvider";
 import {
   approveOpname,
+  consumeBatchFEFO,
   createPO,
   createSupplier,
   dispatchTransfer,
   listBalances,
+  listBatches,
   listLocations,
   listOpnames,
   listPOs,
@@ -18,11 +20,13 @@ import {
   listSuppliers,
   listTransfers,
   postGRN,
+  receiveBatch,
   receiveTransfer,
   setReorderPoint,
   startOpname,
   submitOpnameCounts,
   type BalanceItem,
+  type BatchItem,
   type LocationItem,
   type OpnameView,
   type POView,
@@ -32,7 +36,7 @@ import {
   type TransferView,
 } from "@/lib/api";
 
-type WmsTab = "procurement" | "transfers" | "opname" | "alerts";
+type WmsTab = "procurement" | "transfers" | "opname" | "alerts" | "batches";
 
 export default function WmsPage() {
   const { dict, locale, session, hydrated } = useAppearance();
@@ -48,6 +52,7 @@ export default function WmsPage() {
   const [opnames, setOpnames] = useState<OpnameView[]>([]);
   const [alerts, setAlerts] = useState<ReorderAlertItem[]>([]);
   const [balances, setBalances] = useState<BalanceItem[]>([]);
+  const [batches, setBatches] = useState<BatchItem[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
@@ -85,11 +90,23 @@ export default function WmsPage() {
   const [rpProdId, setRpProdId] = useState("");
   const [rpQty, setRpQty] = useState("25");
 
+  // FEFO batch forms
+  const [batLocId, setBatLocId] = useState("");
+  const [batProdId, setBatProdId] = useState("");
+  const [batNumber, setBatNumber] = useState("LOT-NEW-01");
+  const [batExpiry, setBatExpiry] = useState("2027-06-30");
+  const [batQty, setBatQty] = useState("12");
+  const [batCost, setBatCost] = useState("18000");
+  const [conLocId, setConLocId] = useState("");
+  const [conProdId, setConProdId] = useState("");
+  const [conQty, setConQty] = useState("3");
+  const [conReason, setConReason] = useState("Manual FEFO picking dispatch");
+
   const loadAll = useCallback(async () => {
     if (!token) return;
     setErrorMsg(null);
     try {
-      const [locR, prodR, supR, poR, trR, opR, alR, balR] = await Promise.all([
+      const [locR, prodR, supR, poR, trR, opR, alR, balR, batR] = await Promise.all([
         listLocations(token, locale),
         listProducts(token, "", locale),
         listSuppliers(token, locale),
@@ -98,6 +115,7 @@ export default function WmsPage() {
         listOpnames(token, locale),
         listReorderAlerts(token, locale),
         listBalances(token, locale),
+        listBatches(token, locale),
       ]);
       setLocations(locR.items);
       setProducts(prodR.items);
@@ -107,6 +125,7 @@ export default function WmsPage() {
       setOpnames(opR.items);
       setAlerts(alR.items);
       setBalances(balR.items);
+      setBatches(batR.items || []);
 
       if (!poSupplierId && supR.items.length > 0) setPoSupplierId(supR.items[0].id);
       if (!poDestId && locR.items.length > 0) {
@@ -117,12 +136,16 @@ export default function WmsPage() {
         setTrfDstId(st.id);
         setOpnLocId(st.id);
         setRpLocId(st.id);
+        setBatLocId(wh.id);
+        setConLocId(wh.id);
       }
       if (!poProdId && prodR.items.length > 0) {
         const p = prodR.items[0];
         setPoProdId(p.id);
         setTrfProdId(p.id);
         setRpProdId(p.id);
+        setBatProdId(p.id);
+        setConProdId(p.id);
         const prefUom = p.uoms.find((u) => !u.is_base_uom) || p.uoms[0];
         if (prefUom) setPoUomId(prefUom.id);
         if (p.uoms[0]) setTrfUomId(p.uoms[0].id);
@@ -316,6 +339,53 @@ export default function WmsPage() {
     }
   }
 
+  async function handleReceiveBatch(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !batLocId || !batProdId) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const created = await receiveBatch(
+        token,
+        {
+          location_id: batLocId,
+          product_id: batProdId,
+          batch_number: batNumber.trim(),
+          expiry_date: batExpiry,
+          qty_base: batQty,
+          unit_cost: batCost,
+        },
+        locale
+      );
+      setStatusMsg(isID ? `Batch ${created.batch_number} dicatat (${created.alert_level}).` : `Batch ${created.batch_number} received (${created.alert_level}).`);
+      await loadAll();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to receive batch");
+    }
+  }
+
+  async function handleConsumeBatch(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !conLocId || !conProdId) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const res = await consumeBatchFEFO(
+        token,
+        { location_id: conLocId, product_id: conProdId, qty_base: conQty, reason: conReason.trim() || undefined },
+        locale
+      );
+      setStatusMsg(
+        isID
+          ? `Stok FEFO dipotong dari batch: ${(res.consumed_batches || []).join(", ")}`
+          : `Consumed FEFO lots: ${(res.consumed_batches || []).join(", ")}`
+      );
+      await loadAll();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to consume FEFO batch");
+    }
+  }
+
   return (
     <AppShell>
       {!hydrated ? (
@@ -350,6 +420,9 @@ export default function WmsPage() {
             </button>
             <button type="button" id="tab-wms-alerts" className={`sv-chip ${tab === "alerts" ? "is-active" : ""}`} onClick={() => setTab("alerts")}>
               {dict.wmsPortal.tabAlerts} ({alerts.length})
+            </button>
+            <button type="button" id="tab-wms-batches" className={`sv-chip ${tab === "batches" ? "is-active" : ""}`} onClick={() => setTab("batches")}>
+              {dict.wmsPortal.tabBatches} ({batches.length})
             </button>
           </div>
 
@@ -770,6 +843,128 @@ export default function WmsPage() {
                             <td className="num numeric-cell">{Number(a.reorder_point)} {a.base_uom_code}</td>
                           </tr>
                         ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </div>
+          ) : null}
+
+          {tab === "batches" ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+              <div className="sv-grid-2">
+                <section className="sv-panel">
+                  <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 12 }}>{dict.batches.receiveTitle}</h2>
+                  <form id="form-receive-batch" onSubmit={handleReceiveBatch} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, alignItems: "end" }}>
+                    <div className="sv-field">
+                      <label htmlFor="bat-loc">Location</label>
+                      <select id="bat-loc" className="sv-input" value={batLocId} onChange={(e) => setBatLocId(e.target.value)}>
+                        {locations.map((l) => <option key={l.id} value={l.id}>{l.code} | {l.name}</option>)}
+                      </select>
+                    </div>
+                    <div className="sv-field">
+                      <label htmlFor="bat-prod">Product</label>
+                      <select id="bat-prod" className="sv-input" value={batProdId} onChange={(e) => setBatProdId(e.target.value)}>
+                        {products.map((p) => <option key={p.id} value={p.id}>{p.sku} | {p.name}</option>)}
+                      </select>
+                    </div>
+                    <div className="sv-field">
+                      <label htmlFor="bat-num">{dict.batches.batchNumber}</label>
+                      <input id="bat-num" className="sv-input sv-mono" value={batNumber} onChange={(e) => setBatNumber(e.target.value)} required />
+                    </div>
+                    <div className="sv-field">
+                      <label htmlFor="bat-exp">{dict.batches.expiryDate}</label>
+                      <input id="bat-exp" type="date" className="sv-input sv-mono" value={batExpiry} onChange={(e) => setBatExpiry(e.target.value)} required />
+                    </div>
+                    <div className="sv-field">
+                      <label htmlFor="bat-qty">{dict.batches.qtyBase}</label>
+                      <input id="bat-qty" className="sv-input numeric-cell" value={batQty} onChange={(e) => setBatQty(e.target.value)} required />
+                    </div>
+                    <div className="sv-field">
+                      <label htmlFor="bat-cost">{dict.batches.unitCost}</label>
+                      <input id="bat-cost" className="sv-input numeric-cell" value={batCost} onChange={(e) => setBatCost(e.target.value)} required />
+                    </div>
+                    <button type="submit" id="btn-receive-batch" className="sv-btn sv-btn-primary" style={{ gridColumn: "1 / -1" }}>
+                      {dict.batches.receiveBtn}
+                    </button>
+                  </form>
+                </section>
+
+                <section className="sv-panel">
+                  <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 12 }}>{dict.batches.consumeTitle}</h2>
+                  <form id="form-consume-batch" onSubmit={handleConsumeBatch} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, alignItems: "end" }}>
+                    <div className="sv-field">
+                      <label htmlFor="con-loc">Location</label>
+                      <select id="con-loc" className="sv-input" value={conLocId} onChange={(e) => setConLocId(e.target.value)}>
+                        {locations.map((l) => <option key={l.id} value={l.id}>{l.code} | {l.name}</option>)}
+                      </select>
+                    </div>
+                    <div className="sv-field">
+                      <label htmlFor="con-prod">Product</label>
+                      <select id="con-prod" className="sv-input" value={conProdId} onChange={(e) => setConProdId(e.target.value)}>
+                        {products.map((p) => <option key={p.id} value={p.id}>{p.sku} | {p.name}</option>)}
+                      </select>
+                    </div>
+                    <div className="sv-field">
+                      <label htmlFor="con-qty">{dict.batches.qtyBase}</label>
+                      <input id="con-qty" className="sv-input numeric-cell" value={conQty} onChange={(e) => setConQty(e.target.value)} required />
+                    </div>
+                    <div className="sv-field">
+                      <label htmlFor="con-reason">{dict.batches.consumeReason}</label>
+                      <input id="con-reason" className="sv-input" value={conReason} onChange={(e) => setConReason(e.target.value)} required />
+                    </div>
+                    <button type="submit" id="btn-consume-batch" className="sv-btn sv-btn-outline" style={{ gridColumn: "1 / -1" }}>
+                      {dict.batches.consumeBtn}
+                    </button>
+                  </form>
+                </section>
+              </div>
+
+              <section className="sv-panel">
+                <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 12 }}>
+                  {isID ? `Antrian Batch FEFO (${batches.length})` : `FEFO Expiry Priority Queue (${batches.length})`}
+                </h2>
+                {batches.length === 0 ? (
+                  <p className="sv-muted">{dict.batches.emptyBatches}</p>
+                ) : (
+                  <div className="sv-table-wrap">
+                    <table className="sv-table">
+                      <thead>
+                        <tr>
+                          <th>Batch</th>
+                          <th>Location</th>
+                          <th>SKU</th>
+                          <th>Product</th>
+                          <th>Expiry</th>
+                          <th className="num">Days</th>
+                          <th>Alert</th>
+                          <th className="num">Remaining</th>
+                          <th className="num">Unit Cost</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {batches.map((b) => {
+                          const badgeClass =
+                            b.alert_level === "CRITICAL_7D" || b.alert_level === "EXPIRED"
+                              ? "sv-badge-crimson"
+                              : b.alert_level === "OK"
+                              ? "sv-badge-emerald"
+                              : "sv-badge-accent";
+                          return (
+                            <tr key={b.id}>
+                              <td className="sv-mono"><strong>{b.batch_number}</strong></td>
+                              <td>{b.location_code}</td>
+                              <td className="sv-mono">{b.sku}</td>
+                              <td>{b.product_name}</td>
+                              <td className="sv-mono">{b.expiry_date}</td>
+                              <td className="num numeric-cell">{b.days_to_expiry}d</td>
+                              <td><span className={`sv-badge ${badgeClass}`}>{b.alert_level}</span></td>
+                              <td className="num numeric-cell"><strong>{Number(b.qty_remaining)}</strong> {b.base_uom_code}</td>
+                              <td className="num numeric-cell">{Number(b.unit_cost).toLocaleString("en-US")}</td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>

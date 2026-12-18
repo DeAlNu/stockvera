@@ -11,6 +11,7 @@
     "pos": "Kasir (POS)",
     "reports": "Laporan & Pajak",
     "billing": "Paket & Langganan",
+    "team": "Tim & Akses",
     "integrations": "API & Webhook",
     "settings": "Pengaturan",
     "appearance": "Tampilan"
@@ -38,7 +39,8 @@
     "tabProcurement": "Pembelian (PO & GRN)",
     "tabTransfers": "Mutasi Stok",
     "tabOpname": "Blind Opname",
-    "tabAlerts": "Peringatan Reorder"
+    "tabAlerts": "Peringatan Reorder",
+    "tabBatches": "Batch FEFO"
   },
   "pda": {
     "title": "PDA Gudang Mobile (Sentuh >= 48px)",
@@ -217,5 +219,54 @@
     "sendTestBtn": "Kirim Webhook Uji",
     "deliveriesTitle": "Riwayat Pengiriman Webhook",
     "emptyDeliveries": "Belum ada riwayat pengiriman webhook."
+  },
+  "team": {
+    "title": "Direktori Tim & Hak Akses (RBAC)",
+    "subtitle": "Kelola akun staf, peran minimum (Owner, Manager, Warehouse, Cashier, Accountant), dan PIN Otorisasi Supervisor.",
+    "createTitle": "Tambah Akun Staf Baru",
+    "emailLabel": "Email Staf",
+    "fullNameLabel": "Nama Lengkap",
+    "roleLabel": "Peran",
+    "passwordLabel": "Kata Sandi Awal (min. 8 karakter)",
+    "pinLabel": "PIN Supervisor (opsional, min. 8 karakter)",
+    "createBtn": "Buat Akun Staf",
+    "quotaLabel": "Kuota Kursi Staf",
+    "statusActive": "Aktif",
+    "statusInactive": "Nonaktif",
+    "deactivateBtn": "Nonaktifkan",
+    "activateBtn": "Aktifkan"
+  },
+  "batches": {
+    "receiveTitle": "Terima Batch Kedaluwarsa (FEFO)",
+    "consumeTitle": "Keluaran / Write-off Stok FEFO",
+    "batchNumber": "Nomor Batch / Lot",
+    "expiryDate": "Tanggal Kedaluwarsa",
+    "qtyBase": "Jumlah (Satuan Dasar)",
+    "unitCost": "Harga Pokok Satuan",
+    "consumeReason": "Alasan Pengeluaran",
+    "receiveBtn": "Catat Batch Masuk",
+    "consumeBtn": "Keluarkan Batch Terdekat (FEFO)",
+    "emptyBatches": "Belum ada batch kedaluwarsa aktif yang tersisa."
+  },
+  "channels": {
+    "title": "Konektor Marketplace Omnichannel",
+    "subtitle": "Hubungkan Shopee, Tokopedia, TikTok Shop, atau WooCommerce untuk sinkronisasi stok dikurangi buffer pengaman.",
+    "connectTitle": "Hubungkan Toko Marketplace",
+    "channelLabel": "Marketplace",
+    "shopNameLabel": "Nama Tampilan Toko",
+    "shopExtIdLabel": "ID Eksternal Toko",
+    "locationLabel": "Lokasi Gudang Pemenuhan",
+    "bufferLabel": "Buffer Stok Pengaman",
+    "connectBtn": "Hubungkan Kanal",
+    "mapSkuBtn": "Petakan SKU",
+    "syncNowBtn": "Sinkronkan Stok Sekarang",
+    "logsTitle": "Riwayat Sinkronisasi Omnichannel",
+    "emptyChannels": "Belum ada toko marketplace yang terhubung."
+  },
+  "demoSeed": {
+    "button": "Muat Simulasi Data Toko Lengkap",
+    "seeding": "Mengisi simulasi data toko...",
+    "success": "Simulasi lengkap berhasil dimuat ke WMS, batch FEFO, shift POS, dan marketplace.",
+    "alreadySeeded": "Data simulasi workspace sudah tersedia."
   }
 }

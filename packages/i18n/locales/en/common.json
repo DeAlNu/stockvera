@@ -11,6 +11,7 @@
     "pos": "Point of Sale",
     "reports": "Reports & Tax",
     "billing": "Plan & Billing",
+    "team": "Team & Roles",
     "integrations": "API & Webhooks",
     "settings": "Settings",
     "appearance": "Appearance"
@@ -38,7 +39,8 @@
     "tabProcurement": "Procurement (PO & GRN)",
     "tabTransfers": "Stock Transfers",
     "tabOpname": "Blind Opname",
-    "tabAlerts": "Reorder Alerts"
+    "tabAlerts": "Reorder Alerts",
+    "tabBatches": "FEFO Batches"
   },
   "pda": {
     "title": "Warehouse Mobile PDA (390px Touch-First)",
@@ -217,5 +219,54 @@
     "sendTestBtn": "Send Test Webhook",
     "deliveriesTitle": "Recent Webhook Deliveries",
     "emptyDeliveries": "No webhook deliveries recorded yet."
+  },
+  "team": {
+    "title": "Team Directory & RBAC Access",
+    "subtitle": "Manage staff accounts, least-privilege roles (Owner, Manager, Warehouse, Cashier, Accountant), and Supervisor Override PINs.",
+    "createTitle": "Add Staff Account",
+    "emailLabel": "Staff Email",
+    "fullNameLabel": "Full Name",
+    "roleLabel": "Role",
+    "passwordLabel": "Initial Password (min. 8 chars)",
+    "pinLabel": "Supervisor Override PIN (optional, 8+ chars)",
+    "createBtn": "Create Staff Member",
+    "quotaLabel": "Staff Seat Quota",
+    "statusActive": "Active",
+    "statusInactive": "Inactive",
+    "deactivateBtn": "Deactivate",
+    "activateBtn": "Activate"
+  },
+  "batches": {
+    "receiveTitle": "Receive Expiry Lot (FEFO)",
+    "consumeTitle": "FEFO Stock Dispatch / Write-off",
+    "batchNumber": "Batch / Lot Number",
+    "expiryDate": "Expiry Date",
+    "qtyBase": "Qty (Base Unit)",
+    "unitCost": "Unit Cost",
+    "consumeReason": "Consumption Reason",
+    "receiveBtn": "Receive Batch",
+    "consumeBtn": "Consume Earliest Expiry (FEFO)",
+    "emptyBatches": "No active FEFO expiry batches remaining."
+  },
+  "channels": {
+    "title": "Omnichannel Marketplace Connectors",
+    "subtitle": "Connect Shopee, Tokopedia, TikTok Shop, or WooCommerce to push live sellable stock minus safety buffer.",
+    "connectTitle": "Connect Marketplace Shop",
+    "channelLabel": "Marketplace",
+    "shopNameLabel": "Shop Display Name",
+    "shopExtIdLabel": "Shop External ID",
+    "locationLabel": "Fulfillment Location",
+    "bufferLabel": "Safety Stock Buffer",
+    "connectBtn": "Connect Channel",
+    "mapSkuBtn": "Map SKU",
+    "syncNowBtn": "Sync Stock Now",
+    "logsTitle": "Omnichannel Sync History",
+    "emptyChannels": "No marketplace shops connected yet."
+  },
+  "demoSeed": {
+    "button": "Load Complete Sample Store Data",
+    "seeding": "Seeding demo store simulation...",
+    "success": "Complete store simulation loaded across WMS, FEFO batches, POS shifts, and marketplaces.",
+    "alreadySeeded": "Workspace simulation data is already populated."
   }
 }

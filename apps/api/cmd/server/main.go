@@ -21,6 +21,8 @@ import (
 	"github.com/DeAlNu/stockvera/apps/api/internal/core/catalog"
 	"github.com/DeAlNu/stockvera/apps/api/internal/core/inventory"
 	"github.com/DeAlNu/stockvera/apps/api/internal/core/preferences"
+	"github.com/DeAlNu/stockvera/apps/api/internal/core/team"
+	"github.com/DeAlNu/stockvera/apps/api/internal/demo"
 	"github.com/DeAlNu/stockvera/apps/api/internal/finance"
 	"github.com/DeAlNu/stockvera/apps/api/internal/integration"
 	"github.com/DeAlNu/stockvera/apps/api/internal/middleware"
@@ -85,6 +87,10 @@ func main() {
 	intSvc := integration.NewService(pgPool)
 	intDispatcher := integration.NewDispatcher(pgPool, logger)
 	intHandler := integration.NewHandler(intSvc, intDispatcher, extractPrincipal)
+	teamSvc := team.NewService(pgPool)
+	teamHandler := team.NewHandler(teamSvc, extractPrincipal)
+	demoSeeder := demo.NewSeeder(pgPool, ledgerSvc, teamSvc, wmsSvc, posSvc, billSvc, intSvc)
+	demoHandler := demo.NewHandler(demoSeeder, extractPrincipal)
 
 	r := chi.NewRouter()
 	r.Use(chimw.RequestID)
@@ -176,6 +182,9 @@ func main() {
 			wr.Post("/opnames/{id}/approve", wmsHandler.ApproveOpname)
 			wr.Get("/alerts/reorder", wmsHandler.ListReorderAlerts)
 			wr.Put("/reorder-point", wmsHandler.SetReorderPoint)
+			wr.Get("/batches", wmsHandler.ListBatches)
+			wr.Post("/batches", wmsHandler.ReceiveBatch)
+			wr.Post("/batches/consume", wmsHandler.ConsumeBatchFEFO)
 		})
 
 		pr.Route("/v1/pos", func(posr chi.Router) {
@@ -222,7 +231,20 @@ func main() {
 			ir.Delete("/webhooks/{id}", intHandler.DeleteWebhook)
 			ir.Get("/deliveries", intHandler.ListDeliveries)
 			ir.Post("/webhooks/test", intHandler.SendTestWebhook)
+			ir.Get("/channels", intHandler.ListChannels)
+			ir.Post("/channels", intHandler.ConnectChannel)
+			ir.Post("/channels/{id}/mappings", intHandler.AddChannelMapping)
+			ir.Post("/channels/{id}/sync", intHandler.SyncChannelStock)
 		})
+
+		pr.Route("/v1/team", func(tr chi.Router) {
+			tr.Use(middleware.RequireRoles("OWNER", "MANAGER"))
+			tr.Get("/users", teamHandler.ListUsers)
+			tr.Post("/users", teamHandler.CreateUser)
+			tr.Patch("/users/{id}", teamHandler.UpdateUser)
+		})
+
+		pr.With(middleware.RequireRoles("OWNER")).Post("/v1/demo/seed", demoHandler.SeedSimulation)
 	})
 
 	srv := &http.Server{

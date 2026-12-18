@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 
 	"github.com/DeAlNu/stockvera/apps/api/internal/platform/httpjson"
 )
@@ -198,4 +200,99 @@ func (h *Handler) PublicListBalances(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *Handler) ListChannels(w http.ResponseWriter, r *http.Request) {
+	_, tenantID, ok := h.extractPrincipal(r.Context())
+	if !ok {
+		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required", "Autentikasi diperlukan", "Missing session.", "Sesi tidak ditemukan.")
+		return
+	}
+	conns, logs, err := h.svc.ListChannels(r.Context(), tenantID)
+	if err != nil {
+		httpjson.WriteProblem(w, r, http.StatusInternalServerError, "CHANNELS_QUERY_FAILED", "Failed to load channels", "Gagal memuat kanal marketplace", err.Error(), err.Error())
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, map[string]any{"connections": conns, "logs": logs})
+}
+
+func (h *Handler) ConnectChannel(w http.ResponseWriter, r *http.Request) {
+	_, tenantID, ok := h.extractPrincipal(r.Context())
+	if !ok {
+		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required", "Autentikasi diperlukan", "Missing session.", "Sesi tidak ditemukan.")
+		return
+	}
+	var req struct {
+		ChannelCode    string    `json:"channel_code"`
+		ShopName       string    `json:"shop_name"`
+		ShopExternalID string    `json:"shop_external_id"`
+		SyncLocationID uuid.UUID `json:"sync_location_id"`
+		BufferQty      string    `json:"buffer_qty"`
+	}
+	if err := httpjson.DecodeJSON(w, r, &req); err != nil {
+		httpjson.WriteProblem(w, r, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON", "JSON tidak valid", err.Error(), err.Error())
+		return
+	}
+	buf := decimal.Zero
+	if strings.TrimSpace(req.BufferQty) != "" {
+		var err error
+		buf, err = decimal.NewFromString(strings.TrimSpace(req.BufferQty))
+		if err != nil {
+			httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "INVALID_QTY", "Invalid buffer_qty", "Buffer stok tidak valid", err.Error(), err.Error())
+			return
+		}
+	}
+	id, err := h.svc.ConnectChannel(r.Context(), tenantID, req.SyncLocationID, req.ChannelCode, req.ShopName, req.ShopExternalID, buf)
+	if err != nil {
+		httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "CHANNEL_CONNECT_FAILED", "Failed to connect channel", "Gagal menghubungkan marketplace", err.Error(), err.Error())
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusCreated, map[string]string{"id": id.String()})
+}
+
+func (h *Handler) AddChannelMapping(w http.ResponseWriter, r *http.Request) {
+	_, tenantID, ok := h.extractPrincipal(r.Context())
+	if !ok {
+		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required", "Autentikasi diperlukan", "Missing session.", "Sesi tidak ditemukan.")
+		return
+	}
+	connID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpjson.WriteProblem(w, r, http.StatusBadRequest, "INVALID_ID", "Invalid connection ID", "ID kanal tidak valid", err.Error(), err.Error())
+		return
+	}
+	var req struct {
+		ProductID      uuid.UUID `json:"product_id"`
+		ExternalItemID string    `json:"external_item_id"`
+		ExternalSKU    string    `json:"external_sku"`
+	}
+	if err := httpjson.DecodeJSON(w, r, &req); err != nil {
+		httpjson.WriteProblem(w, r, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON", "JSON tidak valid", err.Error(), err.Error())
+		return
+	}
+	mid, err := h.svc.AddChannelMapping(r.Context(), tenantID, connID, req.ProductID, req.ExternalItemID, req.ExternalSKU)
+	if err != nil {
+		httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "MAPPING_FAILED", "Failed to map SKU", "Gagal memetakan SKU", err.Error(), err.Error())
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusCreated, map[string]string{"id": mid.String()})
+}
+
+func (h *Handler) SyncChannelStock(w http.ResponseWriter, r *http.Request) {
+	_, tenantID, ok := h.extractPrincipal(r.Context())
+	if !ok {
+		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required", "Autentikasi diperlukan", "Missing session.", "Sesi tidak ditemukan.")
+		return
+	}
+	connID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpjson.WriteProblem(w, r, http.StatusBadRequest, "INVALID_ID", "Invalid connection ID", "ID kanal tidak valid", err.Error(), err.Error())
+		return
+	}
+	logRow, err := h.svc.SyncChannelStock(r.Context(), tenantID, connID)
+	if err != nil {
+		httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "CHANNEL_SYNC_FAILED", "Failed to sync channel stock", "Gagal sinkron stok kanal", err.Error(), err.Error())
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, logRow)
 }

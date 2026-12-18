@@ -697,4 +697,188 @@ export async function sendTestWebhook(token: string, locale: string): Promise<{ 
   return apiRequest("/v1/integrations/webhooks/test", { method: "POST", body: "{}" }, token, locale);
 }
 
+// Phase 5: Team RBAC, FEFO Batches, Omnichannel Marketplaces, and Demo Simulation Seeder
+export interface TeamMemberItem {
+  id: string;
+  email: string;
+  full_name: string;
+  role_code: string;
+  preferred_locale: string;
+  has_supervisor_pin: boolean;
+  is_active: boolean;
+  created_at: string;
+}
+
+export async function listTeamUsers(
+  token: string,
+  locale: string
+): Promise<{ items: TeamMemberItem[] | null; plan_code: string; max_staff: number }> {
+  return apiRequest("/v1/team/users", { method: "GET" }, token, locale);
+}
+
+export async function createTeamUser(
+  token: string,
+  payload: {
+    email: string;
+    full_name: string;
+    role_code: string;
+    password: string;
+    supervisor_pin?: string;
+    preferred_locale?: string;
+  },
+  locale: string
+): Promise<TeamMemberItem> {
+  return apiRequest("/v1/team/users", { method: "POST", body: JSON.stringify(payload) }, token, locale);
+}
+
+export async function updateTeamUser(
+  token: string,
+  userId: string,
+  payload: { role_code: string; is_active: boolean },
+  locale: string
+): Promise<TeamMemberItem> {
+  return apiRequest(`/v1/team/users/${userId}`, { method: "PATCH", body: JSON.stringify(payload) }, token, locale);
+}
+
+export interface BatchItem {
+  id: string;
+  location_id: string;
+  location_code: string;
+  location_name: string;
+  product_id: string;
+  sku: string;
+  product_name: string;
+  base_uom_code: string;
+  batch_number: string;
+  expiry_date: string;
+  days_to_expiry: number;
+  alert_level: "OK" | "NEAR_30D" | "CRITICAL_7D" | "EXPIRED" | string;
+  qty_remaining: string;
+  unit_cost: string;
+  received_at: string;
+}
+
+export async function listBatches(token: string, locale: string): Promise<{ items: BatchItem[] | null }> {
+  return apiRequest("/v1/wms/batches", { method: "GET" }, token, locale);
+}
+
+export async function receiveBatch(
+  token: string,
+  payload: {
+    location_id: string;
+    product_id: string;
+    batch_number: string;
+    expiry_date: string;
+    qty_base: string;
+    unit_cost?: string;
+  },
+  locale: string
+): Promise<BatchItem> {
+  return apiRequest("/v1/wms/batches", { method: "POST", body: JSON.stringify(payload) }, token, locale);
+}
+
+export async function consumeBatchFEFO(
+  token: string,
+  payload: {
+    location_id: string;
+    product_id: string;
+    qty_base: string;
+    reason?: string;
+  },
+  locale: string
+): Promise<{ consumed_batches: string[] }> {
+  return apiRequest("/v1/wms/batches/consume", { method: "POST", body: JSON.stringify(payload) }, token, locale);
+}
+
+export interface ChannelMappingItem {
+  id: string;
+  product_id: string;
+  sku: string;
+  product_name: string;
+  external_item_id: string;
+  external_sku: string;
+  last_pushed_qty: string;
+  last_synced_at?: string;
+}
+
+export interface ChannelConnectionItem {
+  id: string;
+  channel_code: string;
+  shop_name: string;
+  shop_external_id: string;
+  sync_location_id: string;
+  location_code: string;
+  auto_sync_stock: boolean;
+  buffer_qty: string;
+  status: string;
+  last_synced_at?: string;
+  mappings: ChannelMappingItem[] | null;
+}
+
+export interface ChannelSyncLogItem {
+  id: string;
+  connection_id: string;
+  channel_code: string;
+  shop_name: string;
+  direction: string;
+  items_synced: number;
+  status: string;
+  summary: string;
+  synced_at: string;
+}
+
+export async function listChannels(
+  token: string,
+  locale: string
+): Promise<{ connections: ChannelConnectionItem[] | null; logs: ChannelSyncLogItem[] | null }> {
+  return apiRequest("/v1/integrations/channels", { method: "GET" }, token, locale);
+}
+
+export async function connectChannel(
+  token: string,
+  payload: {
+    channel_code: string;
+    shop_name: string;
+    shop_external_id: string;
+    sync_location_id: string;
+    buffer_qty: string;
+  },
+  locale: string
+): Promise<{ id: string }> {
+  return apiRequest("/v1/integrations/channels", { method: "POST", body: JSON.stringify(payload) }, token, locale);
+}
+
+export async function addChannelMapping(
+  token: string,
+  connectionId: string,
+  payload: {
+    product_id: string;
+    external_item_id: string;
+    external_sku: string;
+  },
+  locale: string
+): Promise<{ id: string }> {
+  return apiRequest(`/v1/integrations/channels/${connectionId}/mappings`, { method: "POST", body: JSON.stringify(payload) }, token, locale);
+}
+
+export async function syncChannelStock(token: string, connectionId: string, locale: string): Promise<ChannelSyncLogItem> {
+  return apiRequest(`/v1/integrations/channels/${connectionId}/sync`, { method: "POST", body: "{}" }, token, locale);
+}
+
+export interface DemoSeedResult {
+  already_seeded: boolean;
+  tenant_id: string;
+  products_created: number;
+  staff_created: number;
+  batches_created: number;
+  orders_seeded: number;
+  channels_synced: number;
+  demo_credentials: string[];
+}
+
+export async function seedDemoSimulation(token: string, locale: string): Promise<DemoSeedResult> {
+  return apiRequest("/v1/demo/seed", { method: "POST", body: "{}" }, token, locale);
+}
+
+
 

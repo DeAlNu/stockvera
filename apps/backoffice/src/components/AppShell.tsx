@@ -17,6 +17,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/inventory", label: dict.nav.inventory, short: "Ledger", id: "rail-inventory", icon: "layers" },
     { href: "/reports", label: dict.nav.reports, short: "Reports", id: "rail-reports", icon: "chart" },
     { href: "/billing", label: dict.nav.billing, short: "Billing", id: "rail-billing", icon: "card" },
+    { href: "/team", label: dict.nav.team, short: "Team", id: "rail-team", icon: "users" },
     { href: "/settings/integrations", label: dict.nav.integrations, short: "API", id: "rail-integrations", icon: "key" },
     { href: "/settings/appearance", label: dict.nav.appearance, short: "Theme", id: "rail-appearance", icon: "sun" },
   ];
@@ -73,6 +74,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <>
                     <rect x="2.5" y="5.5" width="19" height="13" rx="2.5" stroke="currentColor" strokeWidth="1.8" />
                     <path d="M2.5 10H21.5" stroke="currentColor" strokeWidth="1.8" />
+                  </>
+                ) : item.icon === "users" ? (
+                  <>
+                    <circle cx="9" cy="8.5" r="3" stroke="currentColor" strokeWidth="1.8" />
+                    <path d="M3.5 19C3.5 15.96 5.96 13.5 9 13.5C12.04 13.5 14.5 15.96 14.5 19" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                    <path d="M16 11C17.66 11 19 9.66 19 8C19 6.34 17.66 5 16 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                    <path d="M17.5 14.2C19.3 14.8 20.5 16.5 20.5 18.8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
                   </>
                 ) : item.icon === "key" ? (
                   <>

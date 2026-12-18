@@ -1,13 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import React from "react";
+import React, { useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useAppearance } from "@/components/AppearanceProvider";
+import { seedDemoSimulation, type DemoSeedResult } from "@/lib/api";
 
 export default function DashboardPage() {
   const { dict, locale, session, hydrated, appearance } = useAppearance();
   const isID = locale === "id";
+  const [seeding, setSeeding] = useState(false);
+  const [seedResult, setSeedResult] = useState<DemoSeedResult | null>(null);
+  const [seedError, setSeedError] = useState<string | null>(null);
+
+  async function handleSeedDemo() {
+    if (!session?.access_token) return;
+    setSeeding(true);
+    setSeedError(null);
+    try {
+      const res = await seedDemoSimulation(session.access_token, locale);
+      setSeedResult(res);
+    } catch (err) {
+      setSeedError(err instanceof Error ? err.message : "Failed to load demo simulation");
+    } finally {
+      setSeeding(false);
+    }
+  }
 
   return (
     <AppShell>
@@ -49,6 +67,17 @@ export default function DashboardPage() {
               </p>
             </div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              {session.user.role_code === "OWNER" && (
+                <button
+                  type="button"
+                  id="btn-seed-demo-store"
+                  className="sv-btn sv-btn-outline"
+                  disabled={seeding}
+                  onClick={() => void handleSeedDemo()}
+                >
+                  {seeding ? dict.demoSeed.seeding : dict.demoSeed.button}
+                </button>
+              )}
               {session.entitlements.pos_enabled && (
                 <a
                   href={process.env.NEXT_PUBLIC_POS_URL ?? "http://127.0.0.1:3001"}
@@ -65,6 +94,28 @@ export default function DashboardPage() {
               </Link>
             </div>
           </section>
+
+          {seedError ? <div className="sv-error-box" role="alert">{seedError}</div> : null}
+          {seedResult ? (
+            <section
+              id="demo-seed-result"
+              className="sv-panel"
+              style={{ borderColor: "var(--sv-emerald)", display: "flex", flexDirection: "column", gap: 10 }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                <strong>{seedResult.already_seeded ? dict.demoSeed.alreadySeeded : dict.demoSeed.success}</strong>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <Link href="/wms" className="sv-btn sv-btn-outline" style={{ padding: "5px 10px", fontSize: 12 }}>WMS & FEFO</Link>
+                  <Link href="/team" className="sv-btn sv-btn-outline" style={{ padding: "5px 10px", fontSize: 12 }}>Team</Link>
+                  <Link href="/reports" className="sv-btn sv-btn-outline" style={{ padding: "5px 10px", fontSize: 12 }}>Reports</Link>
+                  <Link href="/settings/integrations" className="sv-btn sv-btn-outline" style={{ padding: "5px 10px", fontSize: 12 }}>Marketplaces</Link>
+                </div>
+              </div>
+              <div className="sv-muted numeric-cell">
+                SKUs: {seedResult.products_created} | Staff: {seedResult.staff_created} | FEFO Batches: {seedResult.batches_created} | POS Orders: {seedResult.orders_seeded} | Marketplaces Synced: {seedResult.channels_synced}
+              </div>
+            </section>
+          ) : null}
 
           <div className="sv-grid-3">
             <article className="sv-panel">

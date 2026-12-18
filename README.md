@@ -42,10 +42,11 @@
 
 ---
 
-## Status Implementasi: Phase 0-4 Selesai -> Siap Deployment Produksi
+## Status Implementasi: Phase 0-5 (v1.5) Aktif -> Produksi Live
 
 - **Phase 0 (Foundation):** Selesai (`DESIGN.md` Spatial Glass, `Geist` + `JetBrains Mono`, Docker PostgreSQL 17 + Redis 7, Auth Argon2id/JWT + RLS, Next.js 15 App Shells).
 - **Phase 1 (Core & Ledger):** Selesai (Migrasi `00003` + kunci immutabilitas `00004`, `core/tax` PMK 131/2024, `core/catalog` Multi-UoM/Barcode/Tier Pricing/Bulk CSV, `core/inventory.LedgerService` Moving WAC desimal eksak + deterministic locking teruji 50 worker concurrency, serta portal `/catalog` & `/inventory`).
 - **Phase 2 (WMS Module):** Selesai (Migrasi `00005` + `internal/wms`: Suppliers, PO, Partial GRN + Landed Cost, Transfers `IN_TRANSIT` & discrepancy, Blind Stock Opname + Approval, Reorder Alerts, serta portal `/wms` & Mobile PDA `/wms/pda` teruji `390x844` mobile & PostgreSQL RLS).
 - **Phase 3 (Offline-First POS PWA):** Selesai (Migrasi `00006` + `internal/pos`: Register quotas, Shift Open/Cash Movement/Blind Close, `sync/pull` & idempotent FIFO `sync/push` via `LedgerService`, Argon2id Supervisor PIN Returns, Dynamic QRIS SSE + Sandbox simulator, `packages/escpos` 58mm receipt builder, `apps/print-bridge` CORS/TCP 9100, serta POS PWA `:3001` dengan Dexie IndexedDB & 4 layout kasir teruji E2E Offline Chaos).
 - **Phase 4 (Reports, Billing, Public API, Webhooks & Deployment):** Selesai (Migrasi `00007`, `internal/finance` Margin/ABC & Rekap PPN Coretax CSV, `internal/billing` 5 paket + kuota + invoice, `internal/integration` API Keys SHA-256 + HMAC-SHA256 Outbox Worker + `/v1/public/*`, portal `/reports`, `/billing`, `/settings/integrations`, paket produksi `deploy/prod/` port `127.0.0.1:8084` -> `stockvera.dealnu.web.id`, dan skrip beban `tests/load/pos_wms_k6.js`).
+- **Phase 5 (v1.5 Advanced Modules & Live Simulation Seeder):** Selesai (Migrasi `00009` RLS, `core/team` manajemen staf RBAC + Supervisor PIN + batas kursi paket, `wms` FEFO Expiry Batch & Consumption, `integration` Omnichannel Marketplace Connectors untuk Shopee/Tokopedia/TikTok/WooCommerce dengan safety buffer + outbox event, serta `internal/demo` idempotent 1-click store simulation seeder).

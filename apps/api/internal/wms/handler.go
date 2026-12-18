@@ -393,3 +393,92 @@ func (h *Handler) SetReorderPoint(w http.ResponseWriter, r *http.Request) {
 	}
 	httpjson.WriteJSON(w, http.StatusOK, map[string]bool{"updated": true})
 }
+
+func (h *Handler) ListBatches(w http.ResponseWriter, r *http.Request) {
+	_, tenantID, ok := h.extractPrincipal(r.Context())
+	if !ok {
+		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required", "Autentikasi diperlukan", "Missing session.", "Sesi tidak ditemukan.")
+		return
+	}
+	items, err := h.svc.ListBatches(r.Context(), tenantID)
+	if err != nil {
+		httpjson.WriteProblem(w, r, http.StatusInternalServerError, "BATCHES_QUERY_FAILED", "Failed to load FEFO batches", "Gagal memuat daftar batch FEFO", err.Error(), err.Error())
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *Handler) ReceiveBatch(w http.ResponseWriter, r *http.Request) {
+	userID, tenantID, ok := h.extractPrincipal(r.Context())
+	if !ok {
+		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required", "Autentikasi diperlukan", "Missing session.", "Sesi tidak ditemukan.")
+		return
+	}
+	var req struct {
+		LocationID  uuid.UUID `json:"location_id"`
+		ProductID   uuid.UUID `json:"product_id"`
+		BatchNumber string    `json:"batch_number"`
+		ExpiryDate  string    `json:"expiry_date"`
+		QtyBase     string    `json:"qty_base"`
+		UnitCost    string    `json:"unit_cost"`
+	}
+	if err := httpjson.DecodeJSON(w, r, &req); err != nil {
+		httpjson.WriteProblem(w, r, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON", "JSON tidak valid", err.Error(), err.Error())
+		return
+	}
+	qty, err := decimal.NewFromString(strings.TrimSpace(req.QtyBase))
+	if err != nil {
+		httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "INVALID_QTY", "Invalid qty_base", "Jumlah tidak valid", err.Error(), err.Error())
+		return
+	}
+	cost := decimal.Zero
+	if strings.TrimSpace(req.UnitCost) != "" {
+		cost, err = decimal.NewFromString(strings.TrimSpace(req.UnitCost))
+		if err != nil {
+			httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "INVALID_COST", "Invalid unit_cost", "Harga pokok tidak valid", err.Error(), err.Error())
+			return
+		}
+	}
+	batch, err := h.svc.ReceiveBatch(r.Context(), tenantID, userID, ReceiveBatchInput{
+		LocationID:  req.LocationID,
+		ProductID:   req.ProductID,
+		BatchNumber: req.BatchNumber,
+		ExpiryDate:  req.ExpiryDate,
+		QtyBase:     qty,
+		UnitCost:    cost,
+	})
+	if err != nil {
+		httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "BATCH_RECEIVE_FAILED", "Failed to receive batch", "Gagal mencatat penerimaan batch", err.Error(), err.Error())
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusCreated, batch)
+}
+
+func (h *Handler) ConsumeBatchFEFO(w http.ResponseWriter, r *http.Request) {
+	userID, tenantID, ok := h.extractPrincipal(r.Context())
+	if !ok {
+		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required", "Autentikasi diperlukan", "Missing session.", "Sesi tidak ditemukan.")
+		return
+	}
+	var req struct {
+		LocationID uuid.UUID `json:"location_id"`
+		ProductID  uuid.UUID `json:"product_id"`
+		QtyBase    string    `json:"qty_base"`
+		Reason     string    `json:"reason"`
+	}
+	if err := httpjson.DecodeJSON(w, r, &req); err != nil {
+		httpjson.WriteProblem(w, r, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON", "JSON tidak valid", err.Error(), err.Error())
+		return
+	}
+	qty, err := decimal.NewFromString(strings.TrimSpace(req.QtyBase))
+	if err != nil {
+		httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "INVALID_QTY", "Invalid qty_base", "Jumlah tidak valid", err.Error(), err.Error())
+		return
+	}
+	consumed, err := h.svc.ConsumeBatchFEFO(r.Context(), tenantID, userID, req.LocationID, req.ProductID, qty, req.Reason)
+	if err != nil {
+		httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "FEFO_CONSUME_FAILED", "Failed to consume FEFO batches", "Gagal mengeluarkan batch FEFO", err.Error(), err.Error())
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, map[string]any{"consumed_batches": consumed})
+}

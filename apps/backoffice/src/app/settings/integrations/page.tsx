@@ -5,15 +5,25 @@ import React, { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useAppearance } from "@/components/AppearanceProvider";
 import {
+  addChannelMapping,
+  connectChannel,
   createAPIKey,
   createWebhook,
   deleteWebhook,
   listAPIKeys,
+  listChannels,
+  listLocations,
+  listProducts,
   listWebhookDeliveries,
   listWebhooks,
   revokeAPIKey,
   sendTestWebhook,
+  syncChannelStock,
   type APIKeyItem,
+  type ChannelConnectionItem,
+  type ChannelSyncLogItem,
+  type LocationItem,
+  type ProductItem,
   type WebhookDeliveryItem,
   type WebhookEndpointItem,
 } from "@/lib/api";
@@ -25,10 +35,25 @@ export default function IntegrationsPage() {
   const [apiKeys, setApiKeys] = useState<APIKeyItem[]>([]);
   const [webhooks, setWebhooks] = useState<WebhookEndpointItem[]>([]);
   const [deliveries, setDeliveries] = useState<WebhookDeliveryItem[]>([]);
+  const [channels, setChannels] = useState<ChannelConnectionItem[]>([]);
+  const [channelLogs, setChannelLogs] = useState<ChannelSyncLogItem[]>([]);
+  const [locations, setLocations] = useState<LocationItem[]>([]);
+  const [products, setProducts] = useState<ProductItem[]>([]);
+
   const [keyName, setKeyName] = useState("");
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const [webhookUrl, setWebhookUrl] = useState("");
   const [revealedSecret, setRevealedSecret] = useState<string | null>(null);
+
+  const [chCode, setChCode] = useState("SHOPEE");
+  const [chShopName, setChShopName] = useState("");
+  const [chShopExtId, setChShopExtId] = useState("");
+  const [chLocId, setChLocId] = useState("");
+  const [chBuffer, setChBuffer] = useState("2");
+  const [mapProdByConn, setMapProdByConn] = useState<Record<string, string>>({});
+  const [mapExtItemByConn, setMapExtItemByConn] = useState<Record<string, string>>({});
+  const [mapExtSkuByConn, setMapExtSkuByConn] = useState<Record<string, string>>({});
+
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -37,18 +62,29 @@ export default function IntegrationsPage() {
     if (!token) return;
     setErrorMsg(null);
     try {
-      const [kRes, wRes, dRes] = await Promise.all([
+      const [kRes, wRes, dRes, chRes, locRes, prodRes] = await Promise.all([
         listAPIKeys(token, locale),
         listWebhooks(token, locale),
         listWebhookDeliveries(token, locale),
+        listChannels(token, locale),
+        listLocations(token, locale),
+        listProducts(token, "", locale),
       ]);
       setApiKeys(kRes.items || []);
       setWebhooks(wRes.items || []);
       setDeliveries(dRes.items || []);
+      setChannels(chRes.connections || []);
+      setChannelLogs(chRes.logs || []);
+      setLocations(locRes.items || []);
+      setProducts(prodRes.items || []);
+      if (!chLocId && locRes.items.length > 0) {
+        const wh = locRes.items.find((l) => l.location_type === "WAREHOUSE") || locRes.items[0];
+        setChLocId(wh.id);
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to load integrations");
     }
-  }, [token, locale]);
+  }, [token, locale, chLocId]);
 
   useEffect(() => {
     if (token) {
@@ -105,6 +141,78 @@ export default function IntegrationsPage() {
       await loadAll();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to send test webhook");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleConnectChannel(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !chShopName.trim() || !chShopExtId.trim() || !chLocId) return;
+    setBusy(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      await connectChannel(
+        token,
+        {
+          channel_code: chCode,
+          shop_name: chShopName.trim(),
+          shop_external_id: chShopExtId.trim(),
+          sync_location_id: chLocId,
+          buffer_qty: chBuffer || "0",
+        },
+        locale
+      );
+      setStatusMsg(`Connected ${chCode} shop ${chShopName.trim()}.`);
+      setChShopName("");
+      setChShopExtId("");
+      await loadAll();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to connect marketplace");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleAddMapping(connId: string) {
+    if (!token) return;
+    const productId = mapProdByConn[connId] || products[0]?.id;
+    const extItemId = (mapExtItemByConn[connId] || "").trim();
+    const extSku = (mapExtSkuByConn[connId] || "").trim();
+    if (!productId || !extItemId || !extSku) return;
+    setBusy(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      await addChannelMapping(
+        token,
+        connId,
+        { product_id: productId, external_item_id: extItemId, external_sku: extSku },
+        locale
+      );
+      setStatusMsg(`SKU mapping ${extSku} saved.`);
+      setMapExtItemByConn((prev) => ({ ...prev, [connId]: "" }));
+      setMapExtSkuByConn((prev) => ({ ...prev, [connId]: "" }));
+      await loadAll();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to map SKU");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSyncChannel(connId: string) {
+    if (!token) return;
+    setBusy(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const log = await syncChannelStock(token, connId, locale);
+      setStatusMsg(`${log.channel_code} synced ${log.items_synced} mapped SKU(s): ${log.summary}`);
+      await loadAll();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to sync stock");
     } finally {
       setBusy(false);
     }
@@ -301,6 +409,166 @@ export default function IntegrationsPage() {
                       ))}
                     </tbody>
                   </table>
+                </div>
+              )}
+            </section>
+
+            <section className="sv-panel" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div>
+                <h2 style={{ fontSize: 19, fontWeight: 800 }}>{dict.channels.title}</h2>
+                <p className="sv-muted" style={{ margin: "4px 0 0" }}>{dict.channels.subtitle}</p>
+              </div>
+
+              <form id="form-connect-channel" onSubmit={handleConnectChannel} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))", gap: 10, alignItems: "end" }}>
+                <div className="sv-field">
+                  <label htmlFor="ch-code">{dict.channels.channelLabel}</label>
+                  <select id="ch-code" className="sv-input" value={chCode} onChange={(e) => setChCode(e.target.value)}>
+                    <option value="SHOPEE">SHOPEE</option>
+                    <option value="TOKOPEDIA">TOKOPEDIA</option>
+                    <option value="TIKTOK_SHOP">TIKTOK_SHOP</option>
+                    <option value="WOOCOMMERCE">WOOCOMMERCE</option>
+                  </select>
+                </div>
+                <div className="sv-field">
+                  <label htmlFor="ch-shop-name">{dict.channels.shopNameLabel}</label>
+                  <input id="ch-shop-name" className="sv-input" placeholder="DemoMart Official" value={chShopName} onChange={(e) => setChShopName(e.target.value)} required />
+                </div>
+                <div className="sv-field">
+                  <label htmlFor="ch-ext-id">{dict.channels.shopExtIdLabel}</label>
+                  <input id="ch-ext-id" className="sv-input sv-mono" placeholder="SHP-9901" value={chShopExtId} onChange={(e) => setChShopExtId(e.target.value)} required />
+                </div>
+                <div className="sv-field">
+                  <label htmlFor="ch-loc-id">{dict.channels.locationLabel}</label>
+                  <select id="ch-loc-id" className="sv-input" value={chLocId} onChange={(e) => setChLocId(e.target.value)}>
+                    {locations.map((l) => <option key={l.id} value={l.id}>{l.code} | {l.name}</option>)}
+                  </select>
+                </div>
+                <div className="sv-field">
+                  <label htmlFor="ch-buffer">{dict.channels.bufferLabel}</label>
+                  <input id="ch-buffer" className="sv-input numeric-cell" value={chBuffer} onChange={(e) => setChBuffer(e.target.value)} required />
+                </div>
+                <button type="submit" id="btn-connect-channel" className="sv-btn sv-btn-primary" disabled={busy}>
+                  {dict.channels.connectBtn}
+                </button>
+              </form>
+
+              {channels.length === 0 ? (
+                <p className="sv-muted">{dict.channels.emptyChannels}</p>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                  {channels.map((ch) => (
+                    <article key={ch.id} className="sv-panel" style={{ padding: 14 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
+                        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                          <span className="sv-badge sv-badge-accent">{ch.channel_code}</span>
+                          <strong>{ch.shop_name}</strong>
+                          <span className="sv-mono sv-muted">{ch.shop_external_id}</span>
+                          <span className="sv-badge sv-badge-emerald">{ch.location_code} (Buffer {Number(ch.buffer_qty)})</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="sv-btn sv-btn-primary"
+                          disabled={busy}
+                          onClick={() => void handleSyncChannel(ch.id)}
+                        >
+                          {dict.channels.syncNowBtn}
+                        </button>
+                      </div>
+
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+                        <select
+                          aria-label={`Product map for ${ch.shop_name}`}
+                          className="sv-input"
+                          style={{ width: 220 }}
+                          value={mapProdByConn[ch.id] || products[0]?.id || ""}
+                          onChange={(e) => setMapProdByConn((prev) => ({ ...prev, [ch.id]: e.target.value }))}
+                        >
+                          {products.map((p) => <option key={p.id} value={p.id}>{p.sku} | {p.name}</option>)}
+                        </select>
+                        <input
+                          className="sv-input sv-mono"
+                          style={{ width: 150 }}
+                          placeholder="Ext Item ID"
+                          value={mapExtItemByConn[ch.id] || ""}
+                          onChange={(e) => setMapExtItemByConn((prev) => ({ ...prev, [ch.id]: e.target.value }))}
+                        />
+                        <input
+                          className="sv-input sv-mono"
+                          style={{ width: 150 }}
+                          placeholder="Ext SKU"
+                          value={mapExtSkuByConn[ch.id] || ""}
+                          onChange={(e) => setMapExtSkuByConn((prev) => ({ ...prev, [ch.id]: e.target.value }))}
+                        />
+                        <button
+                          type="button"
+                          className="sv-btn sv-btn-outline"
+                          disabled={busy}
+                          onClick={() => void handleAddMapping(ch.id)}
+                        >
+                          {dict.channels.mapSkuBtn}
+                        </button>
+                      </div>
+
+                      {(ch.mappings || []).length > 0 && (
+                        <div className="sv-table-wrap">
+                          <table className="sv-table">
+                            <thead>
+                              <tr>
+                                <th>SKU</th>
+                                <th>Product</th>
+                                <th>External Item ID</th>
+                                <th>External SKU</th>
+                                <th className="num">Last Pushed Stock</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {(ch.mappings || []).map((m) => (
+                                <tr key={m.id}>
+                                  <td className="sv-mono">{m.sku}</td>
+                                  <td>{m.product_name}</td>
+                                  <td className="sv-mono">{m.external_item_id}</td>
+                                  <td className="sv-mono">{m.external_sku}</td>
+                                  <td className="num numeric-cell"><strong>{Number(m.last_pushed_qty)}</strong></td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              )}
+
+              {channelLogs.length > 0 && (
+                <div>
+                  <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 8 }}>{dict.channels.logsTitle}</h3>
+                  <div className="sv-table-wrap">
+                    <table className="sv-table">
+                      <thead>
+                        <tr>
+                          <th>Channel</th>
+                          <th>Shop</th>
+                          <th className="num">SKUs</th>
+                          <th>Status</th>
+                          <th>Summary</th>
+                          <th>Synced At</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {channelLogs.map((l) => (
+                          <tr key={l.id}>
+                            <td><span className="sv-badge sv-badge-accent">{l.channel_code}</span></td>
+                            <td>{l.shop_name}</td>
+                            <td className="num numeric-cell">{l.items_synced}</td>
+                            <td><span className="sv-badge sv-badge-emerald">{l.status}</span></td>
+                            <td>{l.summary}</td>
+                            <td className="sv-mono">{l.synced_at.slice(0, 19).replace("T", " ")}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
             </section>
