@@ -178,6 +178,8 @@ button:disabled, input:disabled {
 }
 
 .sv-panel {
+  min-width: 0;
+  max-width: 100%;
   background: var(--sv-surface);
   border: 1px solid var(--sv-border);
   border-radius: var(--sv-radius-card);
@@ -267,6 +269,7 @@ button:disabled, input:disabled {
 }
 
 .sv-field {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -334,7 +337,9 @@ button:disabled, input:disabled {
 
 .sv-table-wrap {
   width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .sv-table {
@@ -383,17 +388,37 @@ button:disabled, input:disabled {
 }
 
 @media (max-width: 960px) {
-  .sv-grid-2 {
-    grid-template-columns: 1fr;
+  .sv-grid-2,
+  .sv-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
   }
   .sv-shell-frame {
     flex-direction: column;
+    align-items: stretch;
     padding: 10px 12px 28px;
+    width: 100%;
+    max-width: 100%;
+  }
+  .sv-shell-main {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
   }
   .sv-floating-rail {
     position: static;
     width: 100%;
+    max-width: 100%;
     flex-direction: row;
-    justify-content: space-around;
+    justify-content: flex-start;
+    overflow-x: auto;
+    gap: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .sv-rail-link {
+    flex: 0 0 auto;
+    min-width: 56px;
+  }
+  .sv-panel {
+    padding: 14px;
   }
 }

@@ -856,7 +856,7 @@ export default function WmsPage() {
               <div className="sv-grid-2">
                 <section className="sv-panel">
                   <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 12 }}>{dict.batches.receiveTitle}</h2>
-                  <form id="form-receive-batch" onSubmit={handleReceiveBatch} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, alignItems: "end" }}>
+                  <form id="form-receive-batch" onSubmit={handleReceiveBatch} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, alignItems: "end" }}>
                     <div className="sv-field">
                       <label htmlFor="bat-loc">Location</label>
                       <select id="bat-loc" className="sv-input" value={batLocId} onChange={(e) => setBatLocId(e.target.value)}>
@@ -893,7 +893,7 @@ export default function WmsPage() {
 
                 <section className="sv-panel">
                   <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 12 }}>{dict.batches.consumeTitle}</h2>
-                  <form id="form-consume-batch" onSubmit={handleConsumeBatch} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, alignItems: "end" }}>
+                  <form id="form-consume-batch" onSubmit={handleConsumeBatch} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, alignItems: "end" }}>
                     <div className="sv-field">
                       <label htmlFor="con-loc">Location</label>
                       <select id="con-loc" className="sv-input" value={conLocId} onChange={(e) => setConLocId(e.target.value)}>
