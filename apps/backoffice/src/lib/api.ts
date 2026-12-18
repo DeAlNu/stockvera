@@ -1,6 +1,6 @@
 import type { AppearancePreferences } from "@stockvera/design-tokens/wcag-guardrail";
 
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8080";
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8080";
 
 export interface SessionData {
   access_token: string;
@@ -39,7 +39,30 @@ export interface ApiProblem {
   error_code?: string;
 }
 
-async function apiRequest<T>(path: string, opts: RequestInit = {}, token?: string, locale = "en"): Promise<T> {
+async function tryRefreshAccessToken(): Promise<string | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/v1/auth/refresh`, {
+      method: "POST",
+      credentials: "include",
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as SessionData;
+    if (typeof window !== "undefined" && data.access_token) {
+      localStorage.setItem("stockvera_access_token", data.access_token);
+    }
+    return data.access_token || null;
+  } catch {
+    return null;
+  }
+}
+
+async function apiRequest<T>(
+  path: string,
+  opts: RequestInit = {},
+  token?: string,
+  locale = "en",
+  retried = false
+): Promise<T> {
   const headers = new Headers(opts.headers);
   headers.set("Content-Type", "application/json");
   headers.set("Accept-Language", locale);
@@ -52,6 +75,13 @@ async function apiRequest<T>(path: string, opts: RequestInit = {}, token?: strin
     headers,
     credentials: "include",
   });
+
+  if (res.status === 401 && !retried && token && !path.startsWith("/v1/auth/")) {
+    const freshToken = await tryRefreshAccessToken();
+    if (freshToken) {
+      return apiRequest<T>(path, opts, freshToken, locale, true);
+    }
+  }
 
   if (!res.ok) {
     let errBody: ApiProblem = { title: "Request failed", detail: `HTTP ${res.status}` };

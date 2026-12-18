@@ -243,7 +243,8 @@ export default function PosTerminalPage() {
     window.addEventListener("offline", onOffline);
 
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
+      const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
+      navigator.serviceWorker.register(`${basePath}/sw.js`).catch(() => {});
     }
 
     const savedRaw = localStorage.getItem(POS_SESSION_KEY);

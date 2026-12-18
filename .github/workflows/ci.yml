@@ -38,29 +38,40 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.24"
+          cache-dependency-path: apps/api/go.sum
       - name: Install Goose & init non-superuser role
         run: |
           go install github.com/pressly/goose/v3/cmd/goose@latest
           PGPASSWORD=stockvera_admin_dev_pw psql -h localhost -p 5433 -U stockvera_admin -d stockvera_dev -f infra/docker/init-db.sql
           goose -dir apps/api/migrations postgres "postgres://stockvera_admin:stockvera_admin_dev_pw@localhost:5433/stockvera_dev?sslmode=disable" up
-      - name: Run Go unit and PostgreSQL 17 RLS integration tests
+      - name: Vet and test Go API + PostgreSQL 17 RLS integration suites
         working-directory: apps/api
         env:
           TEST_DB_ADMIN_URL: postgres://stockvera_admin:stockvera_admin_dev_pw@localhost:5433/stockvera_dev?sslmode=disable
           TEST_DB_APP_URL: postgres://stockvera_app:stockvera_app_dev_pw@localhost:5433/stockvera_dev?sslmode=disable
-        run: go test -race -v ./...
+        run: |
+          go vet ./...
+          go test -race -v ./...
+      - name: Vet and test Print Bridge
+        working-directory: apps/print-bridge
+        run: |
+          go vet ./...
+          go test -race -v ./...
 
   nextjs-build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with:
-          version: "10"
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: "pnpm"
-      - run: pnpm install --frozen-lockfile=false
+      - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @stockvera/backoffice build
       - run: pnpm --filter @stockvera/pos build
+      - name: Verify POS production /pos basePath build
+        env:
+          NEXT_PUBLIC_BASE_PATH: /pos
+          NEXT_PUBLIC_API_URL: ""
+        run: pnpm --filter @stockvera/pos build

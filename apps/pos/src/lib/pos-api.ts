@@ -10,8 +10,8 @@ import type {
   PushOrderPayload,
 } from "./db";
 
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8080";
-export const PRINT_BRIDGE_URL = process.env.NEXT_PUBLIC_PRINT_BRIDGE_URL || "http://127.0.0.1:9191";
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8080";
+export const PRINT_BRIDGE_URL = process.env.NEXT_PUBLIC_PRINT_BRIDGE_URL ?? "http://127.0.0.1:9191";
 export const POS_SESSION_KEY = "stockvera_pos_session";
 
 export interface PosSession {
@@ -92,11 +92,29 @@ export interface QRISIntent {
   paid_at?: string;
 }
 
+async function refreshPosToken(): Promise<string | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/v1/auth/refresh`, {
+      method: "POST",
+      credentials: "include",
+    });
+    if (!res.ok) return null;
+    const fresh = (await res.json()) as PosSession;
+    if (typeof window !== "undefined" && fresh.access_token) {
+      localStorage.setItem(POS_SESSION_KEY, JSON.stringify(fresh));
+    }
+    return fresh.access_token || null;
+  } catch {
+    return null;
+  }
+}
+
 async function posRequest<T>(
   path: string,
   opts: RequestInit = {},
   token?: string,
-  locale = "en"
+  locale = "en",
+  retried = false
 ): Promise<T> {
   const headers = new Headers(opts.headers);
   headers.set("Content-Type", "application/json");
@@ -110,6 +128,13 @@ async function posRequest<T>(
     headers,
     credentials: "include",
   });
+
+  if (res.status === 401 && !retried && token && !path.startsWith("/v1/auth/")) {
+    const freshToken = await refreshPosToken();
+    if (freshToken) {
+      return posRequest<T>(path, opts, freshToken, locale, true);
+    }
+  }
 
   if (!res.ok) {
     let message = `HTTP ${res.status}`;

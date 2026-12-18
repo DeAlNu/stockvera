@@ -1,5 +1,6 @@
-const CACHE_NAME = "stockvera-pos-shell-v1";
-const APP_SHELL_URLS = ["/", "/manifest.json"];
+const CACHE_NAME = "stockvera-pos-shell-v2";
+const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, "");
+const APP_SHELL_URLS = [`${SCOPE_PATH}/`, `${SCOPE_PATH}/manifest.json`];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -26,7 +27,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (url.pathname.startsWith("/_next/static/") || url.pathname === "/manifest.json") {
+  if (url.pathname.includes("/_next/static/") || url.pathname.endsWith("/manifest.json")) {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;
@@ -48,7 +49,7 @@ self.addEventListener("fetch", (event) => {
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
           return response;
         })
-        .catch(() => caches.match("/") || Response.error())
+        .catch(() => caches.match(`${SCOPE_PATH}/`) || Response.error())
     );
   }
 });

@@ -48,9 +48,22 @@ export default function DashboardPage() {
                 {session.user.full_name} ({session.user.email}) | Workspace <span className="sv-mono">{session.tenant.code}</span>
               </p>
             </div>
-            <Link href="/settings/appearance" className="sv-btn sv-btn-primary" id="btn-open-appearance">
-              {dict.nav.appearance}
-            </Link>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              {session.entitlements.pos_enabled && (
+                <a
+                  href={process.env.NEXT_PUBLIC_POS_URL ?? "http://127.0.0.1:3001"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="sv-btn sv-btn-outline"
+                  id="btn-open-pos-terminal"
+                >
+                  {dict.nav.pos}
+                </a>
+              )}
+              <Link href="/settings/appearance" className="sv-btn sv-btn-primary" id="btn-open-appearance">
+                {dict.nav.appearance}
+              </Link>
+            </div>
           </section>
 
           <div className="sv-grid-3">
