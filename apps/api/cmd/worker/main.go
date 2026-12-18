@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/DeAlNu/stockvera/apps/api/internal/core/audit"
 	"github.com/DeAlNu/stockvera/apps/api/internal/integration"
 	"github.com/DeAlNu/stockvera/apps/api/internal/platform/config"
 	"github.com/DeAlNu/stockvera/apps/api/internal/platform/db"
@@ -29,10 +30,14 @@ func main() {
 	defer pgPool.Close()
 
 	dispatcher := integration.NewDispatcher(pgPool, logger)
-	logger.Info("stockvera outbox & hmac webhook worker started", "poll_interval", "3s")
+	auditSvc := audit.NewService(pgPool)
+	logger.Info("stockvera outbox, hmac webhook, and audit archival worker started", "poll_interval", "3s")
 
 	ticker := time.NewTicker(3 * time.Second)
 	defer ticker.Stop()
+
+	archiveTicker := time.NewTicker(1 * time.Hour)
+	defer archiveTicker.Stop()
 
 	for {
 		processed, procErr := dispatcher.ProcessOnce(ctx)
@@ -46,6 +51,12 @@ func main() {
 		case <-ctx.Done():
 			logger.Info("stockvera background worker stopped gracefully")
 			return
+		case <-archiveTicker.C:
+			if archived, archErr := auditSvc.RunScheduledArchives(ctx); archErr != nil && ctx.Err() == nil {
+				logger.Error("scheduled audit archival failed", "error", archErr)
+			} else if archived > 0 {
+				logger.Info("scheduled audit archival completed", "archived_records", archived)
+			}
 		case <-ticker.C:
 		}
 	}

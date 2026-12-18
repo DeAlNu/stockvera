@@ -17,6 +17,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/DeAlNu/stockvera/apps/api/internal/billing"
+	"github.com/DeAlNu/stockvera/apps/api/internal/core/audit"
 	"github.com/DeAlNu/stockvera/apps/api/internal/core/auth"
 	"github.com/DeAlNu/stockvera/apps/api/internal/core/catalog"
 	"github.com/DeAlNu/stockvera/apps/api/internal/core/inventory"
@@ -91,11 +92,14 @@ func main() {
 	teamHandler := team.NewHandler(teamSvc, extractPrincipal)
 	demoSeeder := demo.NewSeeder(pgPool, ledgerSvc, teamSvc, wmsSvc, posSvc, billSvc, intSvc)
 	demoHandler := demo.NewHandler(demoSeeder, extractPrincipal)
+	auditSvc := audit.NewService(pgPool)
+	auditHandler := audit.NewHandler(auditSvc, extractPrincipal)
 
 	r := chi.NewRouter()
 	r.Use(chimw.RequestID)
 	r.Use(chimw.RealIP)
 	r.Use(chimw.Recoverer)
+	r.Use(chimw.Compress(5))
 	r.Use(middleware.SecurityHeaders)
 	r.Use(middleware.CORS(cfg.CORSAllowedOrigins))
 	r.Use(middleware.Locale)
@@ -146,10 +150,16 @@ func main() {
 
 	r.Group(func(pr chi.Router) {
 		pr.Use(middleware.Authenticate(tokenSvc))
+		pr.Use(audit.Middleware(auditSvc, logger))
 
 		pr.Get("/v1/auth/me", authHandler.Me)
 		pr.Get("/v1/preferences/appearance", prefHandler.GetAppearance)
 		pr.Put("/v1/preferences/appearance", prefHandler.UpdateAppearance)
+		pr.Get("/v1/preferences/ux", prefHandler.GetUXPreferences)
+		pr.Put("/v1/preferences/ux", prefHandler.UpdateUXPreferences)
+		pr.Get("/v1/settings/workspace", prefHandler.GetWorkspaceSettings)
+		pr.With(middleware.RequireRoles("OWNER", "MANAGER")).Put("/v1/settings/workspace", prefHandler.UpdateWorkspaceSettings)
+		pr.Get("/v1/reports/dashboard-summary", finHandler.GetDashboardSummary)
 
 		// Phase 1 Core Catalog, Tax, Pricing & Inventory Ledger Routes
 		pr.Get("/v1/locations", catalogHandler.ListLocations)
@@ -242,6 +252,14 @@ func main() {
 			tr.Get("/users", teamHandler.ListUsers)
 			tr.Post("/users", teamHandler.CreateUser)
 			tr.Patch("/users/{id}", teamHandler.UpdateUser)
+		})
+
+		pr.Route("/v1/audit", func(ar chi.Router) {
+			ar.Use(middleware.RequireRoles("OWNER"))
+			ar.Get("/logs", auditHandler.ListLogs)
+			ar.Get("/archives", auditHandler.ListArchives)
+			ar.Get("/archives/{id}", auditHandler.GetArchive)
+			ar.Post("/archive-now", auditHandler.ArchiveNow)
 		})
 
 		pr.With(middleware.RequireRoles("OWNER")).Post("/v1/demo/seed", demoHandler.SeedSimulation)

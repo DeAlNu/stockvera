@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -249,7 +250,7 @@ func (h *Handler) ListTaxProfiles(w http.ResponseWriter, r *http.Request) {
 	httpjson.WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
-// ListProducts handles GET /v1/products?q= with nested UoMs, barcodes, and tiers.
+// ListProducts handles GET /v1/products?q=&category=&tax_code=&sort_by=&sort_dir=&page=&page_size= with nested UoMs, barcodes, and tiers.
 func (h *Handler) ListProducts(w http.ResponseWriter, r *http.Request) {
 	_, tenantID, ok := h.extractPrincipal(r.Context())
 	if !ok {
@@ -257,28 +258,79 @@ func (h *Handler) ListProducts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	search := strings.TrimSpace(r.URL.Query().Get("q"))
+	q := r.URL.Query()
+	search := strings.TrimSpace(q.Get("q"))
+	categoryFilter := strings.TrimSpace(q.Get("category"))
+	taxFilter := strings.ToUpper(strings.TrimSpace(q.Get("tax_code")))
+	sortByRaw := strings.ToLower(strings.TrimSpace(q.Get("sort_by")))
+	sortDirRaw := strings.ToLower(strings.TrimSpace(q.Get("sort_dir")))
+
+	orderCol := "p.created_at"
+	orderDir := "DESC"
+	switch sortByRaw {
+	case "sku":
+		orderCol = "p.sku"
+		orderDir = "ASC"
+	case "name":
+		orderCol = "p.name"
+		orderDir = "ASC"
+	case "category_name":
+		orderCol = "p.category_name"
+		orderDir = "ASC"
+	case "created_at":
+		orderCol = "p.created_at"
+	}
+	if sortDirRaw == "asc" {
+		orderDir = "ASC"
+	} else if sortDirRaw == "desc" {
+		orderDir = "DESC"
+	}
+
+	rawPage := strings.TrimSpace(q.Get("page"))
+	rawPageSize := strings.TrimSpace(q.Get("page_size"))
+	page := 1
+	if p, err := strconv.Atoi(rawPage); err == nil && p > 0 {
+		page = p
+	}
+	pageSize := 200
+	if rawPage != "" || rawPageSize != "" {
+		pageSize = 25
+		if ps, err := strconv.Atoi(rawPageSize); err == nil && ps > 0 {
+			pageSize = ps
+		}
+		if pageSize > 200 {
+			pageSize = 200
+		}
+	}
+	offset := (page - 1) * pageSize
+
 	var products []productItem
+	total := 0
 
 	err := db.WithTenantTx(r.Context(), h.pool, tenantID, func(tx pgx.Tx) error {
-		rows, qErr := tx.Query(r.Context(), `
-			SELECT p.id, p.sku, p.name, COALESCE(p.category_name, ''), p.base_uom_code, tp.code, p.tax_profile_id, p.is_active
+		query := fmt.Sprintf(`
+			SELECT p.id, p.sku, p.name, COALESCE(p.category_name, ''), p.base_uom_code, tp.code, p.tax_profile_id, p.is_active,
+			       COUNT(*) OVER() AS total_count
 			FROM products p
 			JOIN tax_profiles tp ON tp.id = p.tax_profile_id
 			WHERE p.deleted_at IS NULL
+			  AND ($1 = '' OR p.category_name = $1)
+			  AND ($2 = '' OR tp.code = $2)
 			  AND (
-			    $1 = ''
-			    OR p.sku ILIKE '%' || $1 || '%'
-			    OR p.name ILIKE '%' || $1 || '%'
+			    $3 = ''
+			    OR p.sku ILIKE '%%' || $3 || '%%'
+			    OR p.name ILIKE '%%' || $3 || '%%'
 			    OR EXISTS (
 			      SELECT 1 FROM product_uoms pu
 			      JOIN product_barcodes pb ON pb.product_uom_id = pu.id
-			      WHERE pu.product_id = p.id AND pb.barcode ILIKE '%' || $1 || '%'
+			      WHERE pu.product_id = p.id AND pb.barcode ILIKE '%%' || $3 || '%%'
 			    )
 			  )
-			ORDER BY p.created_at DESC
-			LIMIT 200
-		`, search)
+			ORDER BY %s %s, p.id DESC
+			LIMIT $4 OFFSET $5
+		`, orderCol, orderDir)
+
+		rows, qErr := tx.Query(r.Context(), query, categoryFilter, taxFilter, search, pageSize, offset)
 		if qErr != nil {
 			return qErr
 		}
@@ -288,9 +340,11 @@ func (h *Handler) ListProducts(w http.ResponseWriter, r *http.Request) {
 		var prodIDs []uuid.UUID
 		for rows.Next() {
 			var p productItem
-			if sErr := rows.Scan(&p.ID, &p.SKU, &p.Name, &p.CategoryName, &p.BaseUomCode, &p.TaxCode, &p.TaxProfileID, &p.IsActive); sErr != nil {
+			var totalCount int
+			if sErr := rows.Scan(&p.ID, &p.SKU, &p.Name, &p.CategoryName, &p.BaseUomCode, &p.TaxCode, &p.TaxProfileID, &p.IsActive, &totalCount); sErr != nil {
 				return sErr
 			}
+			total = totalCount
 			p.Uoms = []uomItem{}
 			indexMap[p.ID] = len(products)
 			products = append(products, p)
@@ -390,7 +444,17 @@ func (h *Handler) ListProducts(w http.ResponseWriter, r *http.Request) {
 	if products == nil {
 		products = []productItem{}
 	}
-	httpjson.WriteJSON(w, http.StatusOK, map[string]any{"items": products})
+	totalPages := 1
+	if total > 0 {
+		totalPages = (total + pageSize - 1) / pageSize
+	}
+	httpjson.WriteJSON(w, http.StatusOK, map[string]any{
+		"items":       products,
+		"total":       total,
+		"page":        page,
+		"page_size":   pageSize,
+		"total_pages": totalPages,
+	})
 }
 
 // CreateProduct handles POST /v1/products atomically inserting product, UoMs, barcode, and tier price.

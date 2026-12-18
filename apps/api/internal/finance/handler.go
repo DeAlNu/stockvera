@@ -3,6 +3,7 @@ package finance
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -92,4 +93,22 @@ func (h *Handler) DownloadCoretaxCSV(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="stockvera-coretax-ppn.csv"`)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(csvBytes)
+}
+
+func (h *Handler) GetDashboardSummary(w http.ResponseWriter, r *http.Request) {
+	_, tenantID, ok := h.extractPrincipal(r.Context())
+	if !ok {
+		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required", "Autentikasi diperlukan", "Missing session.", "Sesi tidak ditemukan.")
+		return
+	}
+	days := 30
+	if d, err := strconv.Atoi(r.URL.Query().Get("days")); err == nil && d > 0 {
+		days = d
+	}
+	sum, err := h.svc.GetDashboardSummary(r.Context(), tenantID, days)
+	if err != nil {
+		httpjson.WriteProblem(w, r, http.StatusInternalServerError, "DASHBOARD_SUMMARY_FAILED", "Failed to load dashboard analytics", "Gagal memuat ringkasan analitik dashboard", err.Error(), err.Error())
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, sum)
 }

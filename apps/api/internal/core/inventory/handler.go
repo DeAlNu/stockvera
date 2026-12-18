@@ -3,7 +3,9 @@ package inventory
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -77,7 +79,7 @@ type postMovementReq struct {
 	Notes            string     `json:"notes"`
 }
 
-// ListBalances handles GET /v1/inventory/balances.
+// ListBalances handles GET /v1/inventory/balances with search, location filter, sorting, and pagination.
 func (h *Handler) ListBalances(w http.ResponseWriter, r *http.Request) {
 	_, tenantID, ok := h.extractPrincipal(r.Context())
 	if !ok {
@@ -85,33 +87,89 @@ func (h *Handler) ListBalances(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	q := r.URL.Query()
+	search := strings.TrimSpace(q.Get("q"))
+	locFilter := strings.TrimSpace(q.Get("location_id"))
+	sortByRaw := strings.ToLower(strings.TrimSpace(q.Get("sort_by")))
+	sortDirRaw := strings.ToLower(strings.TrimSpace(q.Get("sort_dir")))
+
+	orderExpr := "l.code ASC, p.sku ASC"
+	dir := "ASC"
+	if sortDirRaw == "desc" {
+		dir = "DESC"
+	}
+	switch sortByRaw {
+	case "sku":
+		orderExpr = fmt.Sprintf("p.sku %s, l.code ASC", dir)
+	case "product_name":
+		orderExpr = fmt.Sprintf("p.name %s, l.code ASC", dir)
+	case "location_code":
+		orderExpr = fmt.Sprintf("l.code %s, p.sku ASC", dir)
+	case "qty_on_hand":
+		orderExpr = fmt.Sprintf("sb.qty_on_hand %s, p.sku ASC", dir)
+	case "avg_cost":
+		orderExpr = fmt.Sprintf("sb.avg_cost %s, p.sku ASC", dir)
+	case "valuation":
+		orderExpr = fmt.Sprintf("ROUND(sb.qty_on_hand * sb.avg_cost, 2) %s, p.sku ASC", dir)
+	}
+
+	rawPage := strings.TrimSpace(q.Get("page"))
+	rawPageSize := strings.TrimSpace(q.Get("page_size"))
+	page := 1
+	if p, err := strconv.Atoi(rawPage); err == nil && p > 0 {
+		page = p
+	}
+	pageSize := 200
+	if rawPage != "" || rawPageSize != "" {
+		pageSize = 25
+		if ps, err := strconv.Atoi(rawPageSize); err == nil && ps > 0 {
+			pageSize = ps
+		}
+		if pageSize > 200 {
+			pageSize = 200
+		}
+	}
+	offset := (page - 1) * pageSize
+
 	var items []balanceView
 	totalValuation := decimal.Zero
+	total := 0
 
 	err := db.WithTenantTx(r.Context(), h.pool, tenantID, func(tx pgx.Tx) error {
-		rows, qErr := tx.Query(r.Context(), `
+		query := fmt.Sprintf(`
 			SELECT sb.location_id, l.code, l.name, sb.product_id, p.sku, p.name, p.base_uom_code,
-			       sb.qty_on_hand, sb.qty_in_transit, sb.avg_cost, sb.reorder_point
+			       sb.qty_on_hand, sb.qty_in_transit, sb.avg_cost, sb.reorder_point,
+			       COUNT(*) OVER() AS total_count,
+			       COALESCE(SUM(ROUND(sb.qty_on_hand * sb.avg_cost, 2)) OVER(), 0) AS all_valuation
 			FROM stock_balances sb
 			JOIN locations l ON l.id = sb.location_id
 			JOIN products p ON p.id = sb.product_id
-			ORDER BY l.code ASC, p.sku ASC
-		`)
+			WHERE ($1 = '' OR sb.location_id::text = $1)
+			  AND ($2 = '' OR p.sku ILIKE '%%' || $2 || '%%' OR p.name ILIKE '%%' || $2 || '%%' OR l.code ILIKE '%%' || $2 || '%%')
+			ORDER BY %s
+			LIMIT $3 OFFSET $4
+		`, orderExpr)
+
+		rows, qErr := tx.Query(r.Context(), query, locFilter, search, pageSize, offset)
 		if qErr != nil {
 			return qErr
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var it balanceView
+			var totalCount int
+			var allVal decimal.Decimal
 			if sErr := rows.Scan(
 				&it.LocationID, &it.LocationCode, &it.LocationName,
 				&it.ProductID, &it.SKU, &it.ProductName, &it.BaseUomCode,
 				&it.QtyOnHand, &it.QtyInTransit, &it.AvgCost, &it.ReorderPoint,
+				&totalCount, &allVal,
 			); sErr != nil {
 				return sErr
 			}
 			it.Valuation = it.QtyOnHand.Mul(it.AvgCost).Round(2)
-			totalValuation = totalValuation.Add(it.Valuation)
+			total = totalCount
+			totalValuation = allVal
 			items = append(items, it)
 		}
 		return rows.Err()
@@ -123,13 +181,21 @@ func (h *Handler) ListBalances(w http.ResponseWriter, r *http.Request) {
 	if items == nil {
 		items = []balanceView{}
 	}
+	totalPages := 1
+	if total > 0 {
+		totalPages = (total + pageSize - 1) / pageSize
+	}
 	httpjson.WriteJSON(w, http.StatusOK, map[string]any{
 		"items":           items,
 		"total_valuation": totalValuation.Round(2),
+		"total":           total,
+		"page":            page,
+		"page_size":       pageSize,
+		"total_pages":     totalPages,
 	})
 }
 
-// ListLedger handles GET /v1/inventory/ledger?tx_type= with newest-first ordering.
+// ListLedger handles GET /v1/inventory/ledger?tx_type=&location_id=&q=&sort_by=&sort_dir=&page=&page_size=.
 func (h *Handler) ListLedger(w http.ResponseWriter, r *http.Request) {
 	_, tenantID, ok := h.extractPrincipal(r.Context())
 	if !ok {
@@ -137,36 +203,88 @@ func (h *Handler) ListLedger(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	txType := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("tx_type")))
+	q := r.URL.Query()
+	txType := strings.ToUpper(strings.TrimSpace(q.Get("tx_type")))
+	locFilter := strings.TrimSpace(q.Get("location_id"))
+	search := strings.TrimSpace(q.Get("q"))
+	sortByRaw := strings.ToLower(strings.TrimSpace(q.Get("sort_by")))
+	sortDirRaw := strings.ToLower(strings.TrimSpace(q.Get("sort_dir")))
+
+	orderCol := "sl.occurred_at"
+	orderDir := "DESC"
+	switch sortByRaw {
+	case "sku":
+		orderCol = "p.sku"
+	case "tx_type":
+		orderCol = "sl.tx_type"
+	case "qty_delta":
+		orderCol = "sl.qty_delta"
+	case "unit_cost":
+		orderCol = "sl.unit_cost"
+	case "occurred_at":
+		orderCol = "sl.occurred_at"
+	}
+	if sortDirRaw == "asc" {
+		orderDir = "ASC"
+	} else if sortDirRaw == "desc" {
+		orderDir = "DESC"
+	}
+
+	rawPage := strings.TrimSpace(q.Get("page"))
+	rawPageSize := strings.TrimSpace(q.Get("page_size"))
+	page := 1
+	if p, err := strconv.Atoi(rawPage); err == nil && p > 0 {
+		page = p
+	}
+	pageSize := 200
+	if rawPage != "" || rawPageSize != "" {
+		pageSize = 25
+		if ps, err := strconv.Atoi(rawPageSize); err == nil && ps > 0 {
+			pageSize = ps
+		}
+		if pageSize > 200 {
+			pageSize = 200
+		}
+	}
+	offset := (page - 1) * pageSize
+
 	var items []ledgerView
+	total := 0
 
 	err := db.WithTenantTx(r.Context(), h.pool, tenantID, func(tx pgx.Tx) error {
-		rows, qErr := tx.Query(r.Context(), `
+		query := fmt.Sprintf(`
 			SELECT sl.id, sl.location_id, l.name, sl.product_id, p.sku, p.name,
 			       sl.tx_type, sl.ref_type, sl.ref_number,
 			       sl.qty_delta, sl.qty_before, sl.qty_after, sl.unit_cost, sl.total_cost_delta,
-			       COALESCE(sl.notes, ''), sl.occurred_at
+			       COALESCE(sl.notes, ''), sl.occurred_at,
+			       COUNT(*) OVER() AS total_count
 			FROM stock_ledger sl
 			JOIN locations l ON l.id = sl.location_id
 			JOIN products p ON p.id = sl.product_id
 			WHERE ($1 = '' OR $1 = 'ALL' OR sl.tx_type = $1)
-			ORDER BY sl.occurred_at DESC, sl.created_at DESC
-			LIMIT 200
-		`, txType)
+			  AND ($2 = '' OR sl.location_id::text = $2)
+			  AND ($3 = '' OR p.sku ILIKE '%%' || $3 || '%%' OR p.name ILIKE '%%' || $3 || '%%' OR sl.ref_number ILIKE '%%' || $3 || '%%' OR COALESCE(sl.notes, '') ILIKE '%%' || $3 || '%%')
+			ORDER BY %s %s, sl.created_at DESC
+			LIMIT $4 OFFSET $5
+		`, orderCol, orderDir)
+
+		rows, qErr := tx.Query(r.Context(), query, txType, locFilter, search, pageSize, offset)
 		if qErr != nil {
 			return qErr
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var it ledgerView
+			var totalCount int
 			if sErr := rows.Scan(
 				&it.ID, &it.LocationID, &it.LocationName, &it.ProductID, &it.SKU, &it.ProductName,
 				&it.TxType, &it.RefType, &it.RefNumber,
 				&it.QtyDelta, &it.QtyBefore, &it.QtyAfter, &it.UnitCost, &it.TotalCostDelta,
-				&it.Notes, &it.OccurredAt,
+				&it.Notes, &it.OccurredAt, &totalCount,
 			); sErr != nil {
 				return sErr
 			}
+			total = totalCount
 			items = append(items, it)
 		}
 		return rows.Err()
@@ -178,7 +296,17 @@ func (h *Handler) ListLedger(w http.ResponseWriter, r *http.Request) {
 	if items == nil {
 		items = []ledgerView{}
 	}
-	httpjson.WriteJSON(w, http.StatusOK, map[string]any{"items": items})
+	totalPages := 1
+	if total > 0 {
+		totalPages = (total + pageSize - 1) / pageSize
+	}
+	httpjson.WriteJSON(w, http.StatusOK, map[string]any{
+		"items":       items,
+		"total":       total,
+		"page":        page,
+		"page_size":   pageSize,
+		"total_pages": totalPages,
+	})
 }
 
 // RecordMovement handles POST /v1/inventory/movements through Unified Inventory.LedgerService.
