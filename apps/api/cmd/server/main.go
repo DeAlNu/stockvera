@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -35,6 +36,12 @@ func main() {
 	slog.SetDefault(logger)
 
 	cfg := config.Load()
+	if cfg.AppEnv == "production" {
+		if len(cfg.JWTSecret) < 32 || strings.Contains(cfg.JWTSecret, "change-me") || strings.Contains(cfg.JWTSecret, "dev-only") {
+			logger.Error("refusing to start in production with weak or placeholder JWT_SECRET")
+			os.Exit(1)
+		}
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -83,6 +90,7 @@ func main() {
 	r.Use(chimw.RequestID)
 	r.Use(chimw.RealIP)
 	r.Use(chimw.Recoverer)
+	r.Use(middleware.SecurityHeaders)
 	r.Use(middleware.CORS(cfg.CORSAllowedOrigins))
 	r.Use(middleware.Locale)
 
@@ -122,6 +130,7 @@ func main() {
 
 	r.Post("/v1/auth/register", authHandler.Register)
 	r.Post("/v1/auth/login", authHandler.Login)
+	r.Post("/v1/auth/refresh", authHandler.Refresh)
 	r.Post("/v1/auth/logout", authHandler.Logout)
 
 	r.Route("/v1/public", func(pub chi.Router) {

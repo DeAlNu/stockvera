@@ -159,7 +159,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	setRefreshCookie(w, rawRefresh, expiresAt)
+	setRefreshCookie(w, r, rawRefresh, expiresAt)
 	httpjson.WriteJSON(w, http.StatusCreated, resp)
 }
 
@@ -214,31 +214,71 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	setRefreshCookie(w, rawRefresh, expiresAt)
+	setRefreshCookie(w, r, rawRefresh, expiresAt)
 	httpjson.WriteJSON(w, http.StatusOK, resp)
 }
 
-// Logout clears the refresh cookie and revokes the token if authenticated.
+// Refresh rotates the HttpOnly sv_refresh cookie and issues a fresh short-lived Bearer JWT.
+func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
+	cookie, err := r.Cookie("sv_refresh")
+	if err != nil || strings.TrimSpace(cookie.Value) == "" {
+		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "REFRESH_MISSING",
+			"Refresh token missing", "Token refresh tidak ditemukan",
+			"Sign in again to continue.", "Silakan masuk kembali untuk melanjutkan.")
+		return
+	}
+
+	oldHash := HashToken(cookie.Value)
+	newRaw, newHash, newExp, err := h.tokens.GenerateRefreshToken()
+	if err != nil {
+		httpjson.WriteProblem(w, r, http.StatusInternalServerError, "REFRESH_FAILED",
+			"Refresh failed", "Gagal memperbarui sesi",
+			"Could not rotate refresh token.", "Gagal memutar token refresh.")
+		return
+	}
+
+	var tenantID, userID uuid.UUID
+	err = h.pool.QueryRow(r.Context(), `
+		SELECT tenant_id, user_id
+		FROM auth_rotate_refresh_token($1, $2, $3, $4)
+	`, oldHash, uuid.Must(uuid.NewV7()), newHash, newExp).Scan(&tenantID, &userID)
+	if err != nil {
+		clearRefreshCookie(w, r)
+		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "INVALID_REFRESH",
+			"Session expired or revoked", "Sesi kedaluwarsa atau telah dicabut",
+			"Sign in again to start a new session.", "Silakan masuk kembali untuk memulai sesi baru.")
+		return
+	}
+
+	var resp sessionResponse
+	if err := h.loadTenantContext(r.Context(), tenantID, userID, &resp); err != nil {
+		clearRefreshCookie(w, r)
+		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "SESSION_UNAVAILABLE",
+			"Session unavailable", "Sesi tidak tersedia",
+			"Account or tenant is unavailable.", "Akun atau tenant tidak ditemukan.")
+		return
+	}
+
+	accessToken, err := h.tokens.IssueAccessToken(userID, tenantID, resp.User.RoleCode, resp.User.Email)
+	if err != nil {
+		httpjson.WriteProblem(w, r, http.StatusInternalServerError, "TOKEN_ISSUE_FAILED",
+			"Token issuance failed", "Gagal menerbitkan token",
+			"Retry authentication.", "Coba autentikasi ulang.")
+		return
+	}
+	resp.AccessToken = accessToken
+
+	setRefreshCookie(w, r, newRaw, newExp)
+	httpjson.WriteJSON(w, http.StatusOK, resp)
+}
+
+// Logout clears the refresh cookie and revokes the token hash in PostgreSQL.
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	if cookie, err := r.Cookie("sv_refresh"); err == nil && cookie.Value != "" {
-		if _, tenantID, ok := h.extractPrincipal(r.Context()); ok {
-			hash := HashToken(cookie.Value)
-			_ = db.WithTenantTx(r.Context(), h.pool, tenantID, func(tx pgx.Tx) error {
-				_, execErr := tx.Exec(r.Context(), `
-					UPDATE refresh_tokens SET revoked_at = NOW() WHERE token_hash = $1
-				`, hash)
-				return execErr
-			})
-		}
+		hash := HashToken(cookie.Value)
+		_, _ = h.pool.Exec(r.Context(), `SELECT auth_revoke_refresh_token($1)`, hash)
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     "sv_refresh",
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	})
+	clearRefreshCookie(w, r)
 	httpjson.WriteJSON(w, http.StatusOK, map[string]bool{"logged_out": true})
 }
 
@@ -350,13 +390,30 @@ func querySessionTx(ctx context.Context, tx pgx.Tx, tenantID, userID uuid.UUID, 
 	return nil
 }
 
-func setRefreshCookie(w http.ResponseWriter, raw string, expires time.Time) {
+func isSecureRequest(r *http.Request) bool {
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+func setRefreshCookie(w http.ResponseWriter, r *http.Request, raw string, expires time.Time) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     "sv_refresh",
 		Value:    raw,
 		Path:     "/",
 		Expires:  expires,
 		HttpOnly: true,
+		Secure:   isSecureRequest(r),
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func clearRefreshCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     "sv_refresh",
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   isSecureRequest(r),
 		SameSite: http.SameSiteLaxMode,
 	})
 }
