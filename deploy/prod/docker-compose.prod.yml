@@ -43,6 +43,7 @@ services:
         max-file: "3"
 
   migrate:
+    image: stockvera-api:latest
     build:
       context: ../..
       dockerfile: deploy/prod/Dockerfile.api
@@ -60,6 +61,7 @@ services:
         max-file: "3"
 
   api:
+    image: stockvera-api:latest
     build:
       context: ../..
       dockerfile: deploy/prod/Dockerfile.api
@@ -87,6 +89,7 @@ services:
         max-file: "3"
 
   worker:
+    image: stockvera-api:latest
     build:
       context: ../..
       dockerfile: deploy/prod/Dockerfile.api
