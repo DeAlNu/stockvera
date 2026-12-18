@@ -2,7 +2,7 @@
 -- +goose StatementBegin
 
 -- 1. Staff Activity Audit Logs (Owner-monitored, append-heavy, periodically archived)
-CREATE TABLE audit_logs (
+CREATE TABLE staff_activity_logs (
     id            UUID PRIMARY KEY,
     tenant_id     UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
     actor_user_id UUID NULL REFERENCES users(id) ON DELETE SET NULL,
@@ -18,15 +18,15 @@ CREATE TABLE audit_logs (
     occurred_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_audit_logs_tenant_time
-    ON audit_logs (tenant_id, occurred_at DESC, id DESC);
-CREATE INDEX idx_audit_logs_tenant_actor
-    ON audit_logs (tenant_id, actor_user_id, occurred_at DESC);
-CREATE INDEX idx_audit_logs_tenant_action
-    ON audit_logs (tenant_id, action, occurred_at DESC);
+CREATE INDEX idx_staff_activity_tenant_time
+    ON staff_activity_logs (tenant_id, occurred_at DESC, id DESC);
+CREATE INDEX idx_staff_activity_tenant_actor
+    ON staff_activity_logs (tenant_id, actor_user_id, occurred_at DESC);
+CREATE INDEX idx_staff_activity_tenant_action
+    ON staff_activity_logs (tenant_id, action, occurred_at DESC);
 
--- 2. Periodic Audit Log Snapshots (keeps active audit_logs table lean)
-CREATE TABLE audit_log_archives (
+-- 2. Periodic Staff Activity Archives (keeps active staff_activity_logs table lean)
+CREATE TABLE staff_activity_archives (
     id                  UUID PRIMARY KEY,
     tenant_id           UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
     period_start        TIMESTAMPTZ NOT NULL,
@@ -39,8 +39,8 @@ CREATE TABLE audit_log_archives (
     archived_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_audit_archives_tenant_period
-    ON audit_log_archives (tenant_id, period_end DESC);
+CREATE INDEX idx_staff_activity_archives_tenant_period
+    ON staff_activity_archives (tenant_id, period_end DESC);
 
 -- 3. Tenant-wide Workspace, UX, Threshold, and Archival Settings
 CREATE TABLE tenant_settings (
@@ -67,20 +67,20 @@ ALTER TABLE user_preferences
 
 -- 5. Grants & Mandatory Row-Level Security (RLS)
 GRANT SELECT, INSERT, UPDATE, DELETE ON
-    audit_logs,
-    audit_log_archives,
+    staff_activity_logs,
+    staff_activity_archives,
     tenant_settings
 TO stockvera_app;
 
-ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
-ALTER TABLE audit_logs FORCE ROW LEVEL SECURITY;
-CREATE POLICY tenant_isolation_audit_logs ON audit_logs
+ALTER TABLE staff_activity_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE staff_activity_logs FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation_staff_activity_logs ON staff_activity_logs
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid)
     WITH CHECK (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
-ALTER TABLE audit_log_archives ENABLE ROW LEVEL SECURITY;
-ALTER TABLE audit_log_archives FORCE ROW LEVEL SECURITY;
-CREATE POLICY tenant_isolation_audit_log_archives ON audit_log_archives
+ALTER TABLE staff_activity_archives ENABLE ROW LEVEL SECURITY;
+ALTER TABLE staff_activity_archives FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation_staff_activity_archives ON staff_activity_archives
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid)
     WITH CHECK (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
@@ -142,13 +142,13 @@ DROP INDEX IF EXISTS idx_products_tenant_cat_name;
 DROP FUNCTION IF EXISTS audit_list_auto_archive_tenants();
 
 DROP POLICY IF EXISTS tenant_isolation_tenant_settings ON tenant_settings;
-DROP POLICY IF EXISTS tenant_isolation_audit_log_archives ON audit_log_archives;
-DROP POLICY IF EXISTS tenant_isolation_audit_logs ON audit_logs;
+DROP POLICY IF EXISTS tenant_isolation_staff_activity_archives ON staff_activity_archives;
+DROP POLICY IF EXISTS tenant_isolation_staff_activity_logs ON staff_activity_logs;
 
 ALTER TABLE user_preferences DROP COLUMN IF EXISTS dashboard_config;
 ALTER TABLE user_preferences DROP COLUMN IF EXISTS onboarding_completed;
 
 DROP TABLE IF EXISTS tenant_settings;
-DROP TABLE IF EXISTS audit_log_archives;
-DROP TABLE IF EXISTS audit_logs;
+DROP TABLE IF EXISTS staff_activity_archives;
+DROP TABLE IF EXISTS staff_activity_logs;
 -- +goose StatementEnd

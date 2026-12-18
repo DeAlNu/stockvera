@@ -98,7 +98,7 @@ func (s *Service) Log(ctx context.Context, tenantID uuid.UUID, in EntryInput) er
 	return db.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
 		id := uuid.Must(uuid.NewV7())
 		_, err := tx.Exec(ctx, `
-			INSERT INTO audit_logs (
+			INSERT INTO staff_activity_logs (
 				id, tenant_id, actor_user_id, actor_name, actor_email, actor_role,
 				action, resource_type, resource_id, summary, metadata, ip_address, occurred_at
 			) VALUES (
@@ -163,7 +163,7 @@ func (s *Service) ListLogs(ctx context.Context, tenantID uuid.UUID, f LogFilter)
 			SELECT id, actor_user_id, actor_name, actor_email, actor_role,
 			       action, resource_type, resource_id, summary, metadata, ip_address, occurred_at,
 			       COUNT(*) OVER() AS total_count
-			FROM audit_logs
+			FROM staff_activity_logs
 			WHERE ($1 = '' OR actor_user_id::text = $1)
 			  AND ($2 = '' OR action = $2)
 			  AND ($3 = '' OR actor_name ILIKE '%%' || $3 || '%%' OR actor_email ILIKE '%%' || $3 || '%%' OR action ILIKE '%%' || $3 || '%%' OR summary ILIKE '%%' || $3 || '%%' OR resource_id ILIKE '%%' || $3 || '%%')
@@ -219,7 +219,7 @@ func (s *Service) ListArchives(ctx context.Context, tenantID uuid.UUID) ([]Archi
 	err := db.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
 		rows, qErr := tx.Query(ctx, `
 			SELECT id, period_start, period_end, record_count, summary_by_action, summary_by_actor, archived_by_user_id, archived_at
-			FROM audit_log_archives
+			FROM staff_activity_archives
 			ORDER BY period_end DESC, archived_at DESC
 			LIMIT 100
 		`)
@@ -254,7 +254,7 @@ func (s *Service) GetArchive(ctx context.Context, tenantID, archiveID uuid.UUID)
 		var actRaw, actrRaw, entriesRaw []byte
 		qErr := tx.QueryRow(ctx, `
 			SELECT id, period_start, period_end, record_count, summary_by_action, summary_by_actor, archived_entries, archived_by_user_id, archived_at
-			FROM audit_log_archives
+			FROM staff_activity_archives
 			WHERE id = $1
 		`, archiveID).Scan(
 			&detail.ID, &detail.PeriodStart, &detail.PeriodEnd, &detail.RecordCount,
@@ -286,7 +286,7 @@ func (s *Service) ArchiveOlderThan(ctx context.Context, tenantID uuid.UUID, acto
 			query = `
 				SELECT id, actor_user_id, actor_name, actor_email, actor_role,
 				       action, resource_type, resource_id, summary, metadata, ip_address, occurred_at
-				FROM audit_logs
+				FROM staff_activity_logs
 				ORDER BY occurred_at ASC, id ASC
 				FOR UPDATE
 			`
@@ -294,7 +294,7 @@ func (s *Service) ArchiveOlderThan(ctx context.Context, tenantID uuid.UUID, acto
 			query = `
 				SELECT id, actor_user_id, actor_name, actor_email, actor_role,
 				       action, resource_type, resource_id, summary, metadata, ip_address, occurred_at
-				FROM audit_logs
+				FROM staff_activity_logs
 				WHERE occurred_at <= NOW() - make_interval(days => $1)
 				ORDER BY occurred_at ASC, id ASC
 				FOR UPDATE
@@ -352,7 +352,7 @@ func (s *Service) ArchiveOlderThan(ctx context.Context, tenantID uuid.UUID, acto
 		entriesBytes, _ := json.Marshal(entries)
 
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO audit_log_archives (
+			INSERT INTO staff_activity_archives (
 				id, tenant_id, period_start, period_end, record_count,
 				summary_by_action, summary_by_actor, archived_entries, archived_by_user_id, archived_at
 			) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb, $9, $10)
@@ -361,7 +361,7 @@ func (s *Service) ArchiveOlderThan(ctx context.Context, tenantID uuid.UUID, acto
 			return err
 		}
 
-		if _, err := tx.Exec(ctx, `DELETE FROM audit_logs WHERE id = ANY($1)`, ids); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM staff_activity_logs WHERE id = ANY($1)`, ids); err != nil {
 			return err
 		}
 		return nil
