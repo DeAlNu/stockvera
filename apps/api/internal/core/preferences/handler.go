@@ -2,6 +2,7 @@ package preferences
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -13,7 +14,7 @@ import (
 	"github.com/DeAlNu/stockvera/apps/api/internal/platform/httpjson"
 )
 
-// PrincipalLookup allows handler decoupling from auth/middleware packages.
+// PrincipalExtractor allows handler decoupling from auth/middleware packages.
 type PrincipalExtractor func(ctx context.Context) (userID uuid.UUID, tenantID uuid.UUID, ok bool)
 
 // Handler exposes guardrailed appearance preference endpoints.
@@ -30,16 +31,29 @@ func NewHandler(pool *pgxpool.Pool, extractPrincipal PrincipalExtractor) *Handle
 // LoadForUser fetches a user's appearance preferences inside an RLS-scoped transaction.
 func LoadForUser(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (Appearance, error) {
 	var a Appearance
+	var glassCfg []byte
 	err := tx.QueryRow(ctx, `
-		SELECT theme_preset, glass_intensity, nav_shell, pos_view_mode, font_family, custom_accent_hex
+		SELECT theme_preset, glass_intensity, nav_shell, compact_nav_mode,
+		       pos_view_mode, font_family, custom_accent_hex, glass_custom_config
 		FROM user_preferences
 		WHERE user_id = $1
-	`, userID).Scan(&a.ThemePreset, &a.GlassIntensity, &a.NavShell, &a.PosViewMode, &a.FontFamily, &a.CustomAccentHex)
+	`, userID).Scan(
+		&a.ThemePreset, &a.GlassIntensity, &a.NavShell, &a.CompactNavMode,
+		&a.PosViewMode, &a.FontFamily, &a.CustomAccentHex, &glassCfg,
+	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Default(), nil
 	}
 	if err != nil {
 		return Default(), err
+	}
+	if len(glassCfg) > 0 && json.Valid(glassCfg) {
+		a.GlassCustomConfig = json.RawMessage(glassCfg)
+	} else {
+		a.GlassCustomConfig = json.RawMessage(`{}`)
+	}
+	if a.CompactNavMode == "" {
+		a.CompactNavMode = "navbar_transform"
 	}
 	return a, nil
 }
@@ -98,17 +112,21 @@ func (h *Handler) UpdateAppearance(w http.ResponseWriter, r *http.Request) {
 	err := db.WithTenantTx(r.Context(), h.pool, tenantID, func(tx pgx.Tx) error {
 		_, execErr := tx.Exec(r.Context(), `
 			INSERT INTO user_preferences (
-				user_id, tenant_id, theme_preset, glass_intensity, nav_shell, pos_view_mode, font_family, custom_accent_hex, updated_at
-			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
+				user_id, tenant_id, theme_preset, glass_intensity, nav_shell, compact_nav_mode,
+				pos_view_mode, font_family, custom_accent_hex, glass_custom_config, updated_at
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, NOW())
 			ON CONFLICT (user_id) DO UPDATE SET
 				theme_preset = EXCLUDED.theme_preset,
 				glass_intensity = EXCLUDED.glass_intensity,
 				nav_shell = EXCLUDED.nav_shell,
+				compact_nav_mode = EXCLUDED.compact_nav_mode,
 				pos_view_mode = EXCLUDED.pos_view_mode,
 				font_family = EXCLUDED.font_family,
 				custom_accent_hex = EXCLUDED.custom_accent_hex,
+				glass_custom_config = EXCLUDED.glass_custom_config,
 				updated_at = NOW()
-		`, userID, tenantID, req.ThemePreset, req.GlassIntensity, req.NavShell, req.PosViewMode, req.FontFamily, req.CustomAccentHex)
+		`, userID, tenantID, req.ThemePreset, req.GlassIntensity, req.NavShell, req.CompactNavMode,
+			req.PosViewMode, req.FontFamily, req.CustomAccentHex, string(req.GlassCustomConfig))
 		return execErr
 	})
 	if err != nil {

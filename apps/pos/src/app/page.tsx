@@ -815,6 +815,8 @@ export default function PosTerminalPage() {
       );
       localStorage.setItem(POS_SESSION_KEY, JSON.stringify(sess));
       setSession(sess);
+      setStatusBanner(null);
+      setAuthError(null);
       applyPreferences(sess.preferences);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : "Authentication failed");

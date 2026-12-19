@@ -1,10 +1,12 @@
 package preferences
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/DeAlNu/stockvera/apps/api/internal/platform/db"
@@ -148,6 +150,41 @@ func (h *Handler) UpdateWorkspaceSettings(w http.ResponseWriter, r *http.Request
 type UXPreferences struct {
 	OnboardingCompleted bool            `json:"onboarding_completed"`
 	DashboardConfig     json.RawMessage `json:"dashboard_config"`
+	SessionMode         string          `json:"session_mode"`
+	SessionMaxMinutes   int             `json:"session_max_minutes"`
+	IdleTimeoutMinutes  int             `json:"idle_timeout_minutes"`
+}
+
+func NormalizeSessionPolicy(mode string, maxMin, idleMin int) (string, int, int) {
+	switch mode {
+	case "device_remember", "tab_session", "strict_duration":
+	default:
+		mode = "device_remember"
+	}
+	if maxMin < 15 {
+		maxMin = 480
+	} else if maxMin > 43200 {
+		maxMin = 43200
+	}
+	if idleMin < 0 {
+		idleMin = 0
+	} else if idleMin > 1440 {
+		idleMin = 1440
+	}
+	return mode, maxMin, idleMin
+}
+
+func LoadSessionPolicyForUser(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (mode string, maxMin int, idleMin int) {
+	mode, maxMin, idleMin = "device_remember", 480, 0
+	err := tx.QueryRow(ctx, `
+		SELECT session_mode, session_max_minutes, idle_timeout_minutes
+		FROM user_preferences
+		WHERE user_id = $1
+	`, userID).Scan(&mode, &maxMin, &idleMin)
+	if err != nil {
+		return "device_remember", 480, 0
+	}
+	return NormalizeSessionPolicy(mode, maxMin, idleMin)
 }
 
 func (h *Handler) GetUXPreferences(w http.ResponseWriter, r *http.Request) {
@@ -160,14 +197,17 @@ func (h *Handler) GetUXPreferences(w http.ResponseWriter, r *http.Request) {
 	out := UXPreferences{
 		OnboardingCompleted: false,
 		DashboardConfig:     json.RawMessage(`{"visible_widgets":["signals","sales_trend","category_valuation","location_valuation","movement_summary"],"chart_days":30,"chart_type":"bar"}`),
+		SessionMode:         "device_remember",
+		SessionMaxMinutes:   480,
+		IdleTimeoutMinutes:  0,
 	}
 	err := db.WithTenantTx(r.Context(), h.pool, tenantID, func(tx pgx.Tx) error {
 		var cfg []byte
 		qErr := tx.QueryRow(r.Context(), `
-			SELECT onboarding_completed, dashboard_config
+			SELECT onboarding_completed, dashboard_config, session_mode, session_max_minutes, idle_timeout_minutes
 			FROM user_preferences
 			WHERE user_id = $1
-		`, userID).Scan(&out.OnboardingCompleted, &cfg)
+		`, userID).Scan(&out.OnboardingCompleted, &cfg, &out.SessionMode, &out.SessionMaxMinutes, &out.IdleTimeoutMinutes)
 		if qErr == pgx.ErrNoRows {
 			return nil
 		}
@@ -177,6 +217,9 @@ func (h *Handler) GetUXPreferences(w http.ResponseWriter, r *http.Request) {
 		if len(cfg) > 2 && string(cfg) != "{}" {
 			out.DashboardConfig = json.RawMessage(cfg)
 		}
+		out.SessionMode, out.SessionMaxMinutes, out.IdleTimeoutMinutes = NormalizeSessionPolicy(
+			out.SessionMode, out.SessionMaxMinutes, out.IdleTimeoutMinutes,
+		)
 		return nil
 	})
 	if err != nil {
@@ -205,23 +248,31 @@ func (h *Handler) UpdateUXPreferences(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteProblem(w, r, http.StatusBadRequest, "INVALID_DASHBOARD_CONFIG", "Invalid dashboard_config JSON", "Konfigurasi dashboard tidak valid", "dashboard_config must be valid JSON.", "dashboard_config harus berupa JSON yang valid.")
 		return
 	}
+	req.SessionMode, req.SessionMaxMinutes, req.IdleTimeoutMinutes = NormalizeSessionPolicy(
+		req.SessionMode, req.SessionMaxMinutes, req.IdleTimeoutMinutes,
+	)
 
 	def := Default()
 	err := db.WithTenantTx(r.Context(), h.pool, tenantID, func(tx pgx.Tx) error {
 		_, execErr := tx.Exec(r.Context(), `
 			INSERT INTO user_preferences (
-				user_id, tenant_id, theme_preset, glass_intensity, nav_shell, pos_view_mode, font_family,
-				onboarding_completed, dashboard_config, updated_at
-			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, NOW())
+				user_id, tenant_id, theme_preset, glass_intensity, nav_shell, compact_nav_mode,
+				pos_view_mode, font_family, onboarding_completed, dashboard_config,
+				session_mode, session_max_minutes, idle_timeout_minutes, updated_at
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, NOW())
 			ON CONFLICT (user_id) DO UPDATE SET
 				onboarding_completed = EXCLUDED.onboarding_completed,
 				dashboard_config = CASE
 					WHEN EXCLUDED.dashboard_config = '{}'::jsonb THEN user_preferences.dashboard_config
 					ELSE EXCLUDED.dashboard_config
 				END,
+				session_mode = EXCLUDED.session_mode,
+				session_max_minutes = EXCLUDED.session_max_minutes,
+				idle_timeout_minutes = EXCLUDED.idle_timeout_minutes,
 				updated_at = NOW()
-		`, userID, tenantID, def.ThemePreset, def.GlassIntensity, def.NavShell, def.PosViewMode, def.FontFamily,
-			req.OnboardingCompleted, string(req.DashboardConfig))
+		`, userID, tenantID, def.ThemePreset, def.GlassIntensity, def.NavShell, def.CompactNavMode,
+			def.PosViewMode, def.FontFamily, req.OnboardingCompleted, string(req.DashboardConfig),
+			req.SessionMode, req.SessionMaxMinutes, req.IdleTimeoutMinutes)
 		return execErr
 	})
 	if err != nil {

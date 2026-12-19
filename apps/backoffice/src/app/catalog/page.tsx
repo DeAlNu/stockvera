@@ -27,6 +27,7 @@ import {
   type TaxProfileItem,
 } from "@/lib/api";
 import { exportToCSV, exportToXLSX } from "@/lib/export";
+import { localizeCategory } from "@/lib/localize";
 
 const SAMPLE_CSV = `sku,name,category,base_uom,selling_price,alt_uom,alt_conv,alt_price,barcode,tier_min_qty,tier_price,tax_code
 GUL-1KG,White Sugar 1kg,Groceries,PCS,16500,SAK,20,315000,8992702000022,5,16000,PPN_GENERAL
@@ -262,7 +263,7 @@ export default function CatalogPage() {
 
   const grouped =
     groupBy === "category"
-      ? groupByKey(products, (p) => p.category_name || (isID ? "Tanpa Kategori" : "Uncategorized"))
+      ? groupByKey(products, (p) => localizeCategory(p.category_name || (isID ? "Tanpa Kategori" : "Uncategorized"), locale))
       : groupBy === "tax"
       ? groupByKey(products, (p) => p.tax_code)
       : [{ group: "", items: products }];
@@ -531,7 +532,7 @@ export default function CatalogPage() {
                             <tr key={p.id}>
                               <td className="sv-mono"><strong>{p.sku}</strong></td>
                               <td><strong>{p.name}</strong></td>
-                              <td>{p.category_name || "-"}</td>
+                              <td>{p.category_name ? localizeCategory(p.category_name, locale) : "-"}</td>
                               <td className="numeric-cell">
                                 {p.uoms.map((u) => (
                                   <div key={u.id}>

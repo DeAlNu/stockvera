@@ -34,10 +34,29 @@ func TestAppearanceGuardrailValidation(t *testing.T) {
 		t.Fatalf("expected invalid font_family to be rejected")
 	}
 
-	// Winter seasonal preset must pass.
+	// Winter seasonal preset + new glass template + custom glass clamping must pass.
 	winter := preferences.Default()
 	winter.ThemePreset = "winter"
+	winter.GlassIntensity = "liquid_prism"
+	winter.CompactNavMode = "burger"
+	winter.GlassCustomConfig = []byte(`{"opacity":0.2,"blur_px":50,"saturation":300,"border_alpha":0.95,"ambient":3.0,"snow_enabled":true}`)
 	if err := preferences.Validate(&winter); err != nil {
-		t.Fatalf("expected winter seasonal preset to pass, got %v", err)
+		t.Fatalf("expected winter seasonal preset with custom glass config to pass, got %v", err)
+	}
+	if winter.CompactNavMode != "burger" {
+		t.Fatalf("expected compact_nav_mode burger, got %s", winter.CompactNavMode)
+	}
+
+	// All curated glass presets must validate.
+	for _, g := range []string{
+		"crystal_clear", "frosted_mist", "arctic_ice", "balanced",
+		"milky_porcelain", "velvet_satin", "smoked_quartz", "liquid_prism",
+		"deep", "subtle", "matte_paper", "solid_eco", "high_contrast", "custom",
+	} {
+		p := preferences.Default()
+		p.GlassIntensity = g
+		if err := preferences.Validate(&p); err != nil {
+			t.Fatalf("expected glass template %q to pass, got %v", g, err)
+		}
 	}
 }

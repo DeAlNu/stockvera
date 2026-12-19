@@ -4,6 +4,7 @@ import Link from "next/link";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useAppearance } from "@/components/AppearanceProvider";
+import { SvHoverTooltip } from "@/components/ui/SvHoverTooltip";
 import { SvSkeletonCards, SvSkeletonTable, SvTopProgress } from "@/components/ui/SvLoading";
 import { SvSelect } from "@/components/ui/SvSelect";
 import {
@@ -12,6 +13,7 @@ import {
   type DashboardSummary,
   type DemoSeedResult,
 } from "@/lib/api";
+import { localizeCategory, localizeMovementType } from "@/lib/localize";
 
 function fmtMoney(raw: string | number, currencyCode: string): string {
   const num = typeof raw === "number" ? raw : Number.parseFloat(raw || "0");
@@ -22,6 +24,12 @@ function fmtMoney(raw: string | number, currencyCode: string): string {
   });
   return currencyCode === "IDR" ? `Rp${formatted}` : `${currencyCode} ${formatted}`;
 }
+
+type TooltipContent =
+  | { kind: "day"; idx: number }
+  | { kind: "cat"; idx: number }
+  | { kind: "loc"; idx: number }
+  | { kind: "mov"; idx: number };
 
 export default function DashboardPage() {
   const { dict, locale, session, hydrated, appearance, uxPrefs, saveUXPrefs, setTourOpen } = useAppearance();
@@ -48,9 +56,8 @@ export default function DashboardPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [customizeOpen, setCustomizeOpen] = useState(false);
 
-  const [hoverDayIdx, setHoverDayIdx] = useState<number | null>(null);
-  const [hoverCatIdx, setHoverCatIdx] = useState<number | null>(null);
-  const [hoverLocIdx, setHoverLocIdx] = useState<number | null>(null);
+  const [hoverInfo, setHoverInfo] = useState<TooltipContent | null>(null);
+  const [cursor, setCursor] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
   const [seeding, setSeeding] = useState(false);
   const [seedResult, setSeedResult] = useState<DemoSeedResult | null>(null);
@@ -117,6 +124,10 @@ export default function DashboardPage() {
     updateDashConfig({ visible_widgets: next });
   }
 
+  function trackCursor(e: React.MouseEvent) {
+    setCursor({ x: e.clientX, y: e.clientY });
+  }
+
   const maxSalesVal = useMemo(() => {
     if (!summary || summary.daily_sales.length === 0) return 1;
     return Math.max(1, ...summary.daily_sales.map((d) => Number.parseFloat(d.revenue) || 0));
@@ -127,9 +138,62 @@ export default function DashboardPage() {
     return Math.max(1, ...summary.valuation_by_category.map((c) => Number.parseFloat(c.valuation) || 0));
   }, [summary]);
 
-  const hoveredDay = summary && hoverDayIdx !== null ? summary.daily_sales[hoverDayIdx] : null;
-  const hoveredCat = summary && hoverCatIdx !== null ? summary.valuation_by_category[hoverCatIdx] : null;
-  const hoveredLoc = summary && hoverLocIdx !== null ? summary.valuation_by_location[hoverLocIdx] : null;
+  const tooltipBody = useMemo(() => {
+    if (!summary || !hoverInfo) return null;
+    if (hoverInfo.kind === "day") {
+      const pt = summary.daily_sales[hoverInfo.idx];
+      if (!pt) return null;
+      return (
+        <>
+          <div className="sv-mono" style={{ fontWeight: 800, marginBottom: 4 }}>{pt.date}</div>
+          <div className="numeric-cell">{isID ? "Omzet:" : "Revenue:"} <strong>{fmtMoney(pt.revenue, currency)}</strong></div>
+          <div className="numeric-cell" style={{ color: "var(--sv-emerald-text)" }}>
+            {isID ? "Laba Kotor:" : "Gross Profit:"} <strong>{fmtMoney(pt.profit, currency)}</strong>
+          </div>
+          <div className="sv-muted numeric-cell" style={{ marginTop: 3 }}>
+            {pt.orders} {isID ? "order POS pada tanggal ini" : "POS orders on this day"}
+          </div>
+        </>
+      );
+    }
+    if (hoverInfo.kind === "cat") {
+      const c = summary.valuation_by_category[hoverInfo.idx];
+      if (!c) return null;
+      return (
+        <>
+          <strong>{localizeCategory(c.category, locale)}</strong>
+          <div className="numeric-cell" style={{ fontWeight: 700, marginTop: 2 }}>{fmtMoney(c.valuation, currency)}</div>
+          <div className="sv-muted numeric-cell">
+            {c.sku_count} SKU | {Number(c.total_qty).toLocaleString("en-US")} {isID ? "unit tersimpan" : "units stored"}
+          </div>
+        </>
+      );
+    }
+    if (hoverInfo.kind === "loc") {
+      const l = summary.valuation_by_location[hoverInfo.idx];
+      if (!l) return null;
+      return (
+        <>
+          <strong className="sv-mono">{l.location_code}</strong> | {l.location_name}
+          <div className="numeric-cell" style={{ fontWeight: 700, marginTop: 2 }}>{fmtMoney(l.valuation, currency)}</div>
+          <div className="sv-muted numeric-cell">
+            {l.sku_count} {isID ? "SKU aktif di lokasi ini" : "SKUs active here"}
+          </div>
+        </>
+      );
+    }
+    const m = summary.movements_by_type[hoverInfo.idx];
+    if (!m) return null;
+    return (
+      <>
+        <strong>{localizeMovementType(m.tx_type, locale)}</strong>
+        <div className="sv-mono sv-muted" style={{ fontSize: 11 }}>{m.tx_type}</div>
+        <div className="numeric-cell" style={{ marginTop: 3 }}>
+          {m.count} {isID ? "transaksi" : "tx"} | {Number(m.total_qty_abs).toLocaleString("en-US")} {isID ? "unit" : "units"}
+        </div>
+      </>
+    );
+  }, [summary, hoverInfo, currency, isID, locale]);
 
   return (
     <AppShell>
@@ -139,7 +203,7 @@ export default function DashboardPage() {
           <SvSkeletonTable rows={4} cols={4} />
         </div>
       ) : !session ? (
-        <section className="sv-panel" style={{ display: "flex", flexDirection: "column", gap: 14, alignItems: "flex-start" }}>
+        <section className="sv-panel sv-pop-card" style={{ display: "flex", flexDirection: "column", gap: 14, alignItems: "flex-start" }}>
           <span className="sv-badge sv-badge-accent">Spatial Glass + PostgreSQL RLS</span>
           <h1 style={{ fontSize: 26, fontWeight: 800 }}>
             {isID ? "Masuk untuk Mengelola Workspace Stockvera" : "Sign In to Manage Your Stockvera Workspace"}
@@ -205,6 +269,7 @@ export default function DashboardPage() {
                   rel="noopener noreferrer"
                   className="sv-btn sv-btn-primary"
                   id="btn-open-pos-terminal"
+                  data-tour="pos-button"
                 >
                   {dict.nav.pos}
                 </a>
@@ -284,7 +349,7 @@ export default function DashboardPage() {
                 </div>
               </div>
               <div className="sv-muted numeric-cell">
-                SKUs: {seedResult.products_created} | Staff: {seedResult.staff_created} | FEFO Batches: {seedResult.batches_created} | POS Orders: {seedResult.orders_seeded} | Marketplaces: {seedResult.channels_synced}
+                {isID ? "Lokasi" : "Locations"}: {seedResult.locations_total || 7} | SKUs: {seedResult.products_created} | Staff: {seedResult.staff_created} | FEFO: {seedResult.batches_created} | POS Orders: {seedResult.orders_seeded}
               </div>
             </section>
           ) : null}
@@ -300,7 +365,7 @@ export default function DashboardPage() {
             <div className={fetching ? "sv-refetching" : undefined} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
               {/* Smart Color-Coded Signals Strip */}
               {visibleWidgets.includes("signals") ? (
-                <section className="sv-panel" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                <section className="sv-panel" data-tour="smart-signals" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
                     <h2 style={{ fontSize: 17, fontWeight: 800 }}>{dict.dashboard.smartSignalsTitle}</h2>
                     <span className="sv-muted">{dict.dashboard.subtitle}</span>
@@ -316,7 +381,7 @@ export default function DashboardPage() {
                           ? "is-info"
                           : "is-healthy";
                       return (
-                        <Link key={al.code} href={al.href} className={`sv-signal-card ${cls}`}>
+                        <Link key={al.code} href={al.href} className={`sv-signal-card sv-pop-card ${cls}`}>
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
                             <strong style={{ fontSize: 14 }}>{isID ? al.title_id : al.title_en}</strong>
                             <span className="sv-badge sv-mono">{al.severity}</span>
@@ -331,16 +396,16 @@ export default function DashboardPage() {
 
               {/* KPI Summary Strip */}
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 14 }}>
-                <article className="sv-panel">
+                <article className="sv-panel sv-pop-card">
                   <div className="sv-muted">{isID ? "Valuasi Persediaan (WAC)" : "Inventory Valuation (WAC)"}</div>
                   <div className="numeric-cell" style={{ fontSize: 26, fontWeight: 800, color: "var(--sv-price-accent)", marginTop: 6 }}>
                     {fmtMoney(summary.kpis.total_valuation, currency)}
                   </div>
                   <div className="sv-muted numeric-cell" style={{ marginTop: 4 }}>
-                    {summary.kpis.total_skus} SKUs | {summary.kpis.in_transit_count} In-Transit
+                    {summary.kpis.total_skus} SKUs | {summary.kpis.in_transit_count} {isID ? "Dalam Perjalanan" : "In-Transit"}
                   </div>
                 </article>
-                <article className="sv-panel">
+                <article className="sv-panel sv-pop-card">
                   <div className="sv-muted">{isID ? `Omzet Kotor (${summary.days}h)` : `Gross Revenue (${summary.days}d)`}</div>
                   <div className="numeric-cell" style={{ fontSize: 26, fontWeight: 800, marginTop: 6 }}>
                     {fmtMoney(summary.kpis.revenue_period, currency)}
@@ -349,7 +414,7 @@ export default function DashboardPage() {
                     {summary.kpis.orders_period} {isID ? "transaksi selesai" : "completed orders"}
                   </div>
                 </article>
-                <article className="sv-panel">
+                <article className="sv-panel sv-pop-card">
                   <div className="sv-muted">{isID ? `Laba Kotor (${summary.days}h)` : `Gross Profit (${summary.days}d)`}</div>
                   <div className="numeric-cell" style={{ fontSize: 26, fontWeight: 800, color: "var(--sv-emerald-text)", marginTop: 6 }}>
                     {fmtMoney(summary.kpis.gross_profit_period, currency)}
@@ -358,7 +423,7 @@ export default function DashboardPage() {
                     Margin: {summary.kpis.gross_margin_pct}%
                   </div>
                 </article>
-                <article className="sv-panel">
+                <article className="sv-panel sv-pop-card">
                   <div className="sv-muted">{isID ? "Profil Spatial Glass" : "Active Spatial Glass"}</div>
                   <div style={{ fontSize: 18, fontWeight: 800, marginTop: 8, textTransform: "capitalize" }}>
                     {appearance.theme_preset} | {appearance.font_family}
@@ -373,7 +438,7 @@ export default function DashboardPage() {
 
               {/* Interactive Sales Trend Chart */}
               {visibleWidgets.includes("sales_trend") ? (
-                <section className="sv-panel sv-chart-card">
+                <section className="sv-panel sv-chart-card" data-tour="sales-chart">
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
                     <div>
                       <h2 style={{ fontSize: 17, fontWeight: 800 }}>{dict.dashboard.salesTrendTitle}</h2>
@@ -393,51 +458,44 @@ export default function DashboardPage() {
                     </div>
                   </div>
 
-                  {hoveredDay ? (
-                    <div className="sv-chart-tooltip" role="status">
-                      <div className="sv-mono" style={{ fontWeight: 800, marginBottom: 4 }}>{hoveredDay.date}</div>
-                      <div className="numeric-cell">{isID ? "Omzet:" : "Revenue:"} <strong>{fmtMoney(hoveredDay.revenue, currency)}</strong></div>
-                      <div className="numeric-cell" style={{ color: "var(--sv-emerald-text)" }}>
-                        {isID ? "Laba Kotor:" : "Gross Profit:"} <strong>{fmtMoney(hoveredDay.profit, currency)}</strong>
-                      </div>
-                      <div className="sv-muted numeric-cell" style={{ marginTop: 3 }}>
-                        {hoveredDay.orders} {isID ? "order POS pada tanggal ini" : "POS orders on this day"}
-                      </div>
-                    </div>
-                  ) : null}
-
                   {summary.daily_sales.length === 0 ? (
                     <p className="sv-muted">{dict.dashboard.noSalesYet}</p>
                   ) : (
                     <div style={{ width: "100%", overflowX: "auto" }}>
                       <svg
-                        viewBox={`0 0 ${Math.max(560, summary.daily_sales.length * 56)} 220`}
-                        style={{ width: "100%", minWidth: 420, height: 220, display: "block" }}
+                        viewBox={`0 0 ${Math.max(560, summary.daily_sales.length * 52)} 226`}
+                        style={{ width: "100%", minWidth: 420, height: 226, display: "block" }}
                         role="img"
                         aria-label={dict.dashboard.salesTrendTitle}
+                        onMouseLeave={() => setHoverInfo(null)}
                       >
-                        <line x1="24" y1="184" x2={Math.max(540, summary.daily_sales.length * 56 - 16)} y2="184" stroke="var(--sv-border-strong)" strokeWidth="1" />
+                        <line x1="24" y1="186" x2={Math.max(540, summary.daily_sales.length * 52 - 16)} y2="186" stroke="var(--sv-border-strong)" strokeWidth="1" />
                         {chartType === "bar" ? (
                           summary.daily_sales.map((pt, idx) => {
                             const rev = Number.parseFloat(pt.revenue) || 0;
                             const prof = Math.max(0, Number.parseFloat(pt.profit) || 0);
                             const barH = Math.max(6, (rev / maxSalesVal) * 145);
                             const profH = Math.max(4, (prof / maxSalesVal) * 145);
-                            const slotW = (Math.max(520, summary.daily_sales.length * 56 - 48)) / summary.daily_sales.length;
+                            const slotW = (Math.max(520, summary.daily_sales.length * 52 - 48)) / summary.daily_sales.length;
                             const x = 28 + idx * slotW + slotW * 0.14;
-                            const bw = Math.min(34, slotW * 0.36);
-                            const isHot = hoverDayIdx === idx;
+                            const bw = Math.min(28, slotW * 0.36);
+                            const isHot = hoverInfo?.kind === "day" && hoverInfo.idx === idx;
                             return (
                               <g
                                 key={pt.date}
-                                onMouseEnter={() => setHoverDayIdx(idx)}
-                                onMouseLeave={() => setHoverDayIdx(null)}
+                                onMouseEnter={(e) => {
+                                  trackCursor(e);
+                                  setHoverInfo({ kind: "day", idx });
+                                }}
+                                onMouseMove={trackCursor}
+                                onMouseLeave={() => setHoverInfo(null)}
+                                className={`sv-svg-bar-group ${isHot ? "is-hot" : ""}`}
                                 style={{ cursor: "pointer" }}
                               >
-                                <rect x={x - 4} y={12} width={bw * 2 + 12} height={176} fill={isHot ? "var(--sv-subtle)" : "transparent"} rx="6" />
-                                <rect x={x} y={184 - barH} width={bw} height={barH} rx="4" fill="var(--sv-accent)" opacity={isHot ? 1 : 0.85} />
-                                <rect x={x + bw + 3} y={184 - profH} width={bw} height={profH} rx="4" fill="var(--sv-emerald)" opacity={isHot ? 1 : 0.85} />
-                                <text x={x + bw} y="202" textAnchor="middle" fontSize="10" fill="var(--sv-text-muted)">
+                                <rect x={x - 4} y={14} width={bw * 2 + 11} height={172} fill={isHot ? "var(--sv-accent-tint)" : "transparent"} opacity={isHot ? 0.45 : 0} rx="7" />
+                                <rect className="sv-svg-bar" x={x} y={186 - barH} width={bw} height={barH} rx="5" fill="var(--sv-accent)" />
+                                <rect className="sv-svg-bar" x={x + bw + 3} y={186 - profH} width={bw} height={profH} rx="5" fill="var(--sv-emerald)" />
+                                <text x={x + bw} y="206" textAnchor="middle" fontSize="10" fill="var(--sv-text-muted)">
                                   {pt.date.slice(5)}
                                 </text>
                               </g>
@@ -445,37 +503,43 @@ export default function DashboardPage() {
                           })
                         ) : (
                           (() => {
-                            const totalW = Math.max(520, summary.daily_sales.length * 56 - 48);
+                            const totalW = Math.max(520, summary.daily_sales.length * 52 - 48);
                             const coords = summary.daily_sales.map((pt, idx) => {
                               const rev = Number.parseFloat(pt.revenue) || 0;
                               const x = summary.daily_sales.length === 1 ? totalW / 2 + 24 : 36 + (idx * (totalW - 24)) / (summary.daily_sales.length - 1);
-                              const y = 180 - (rev / maxSalesVal) * 145;
+                              const y = 182 - (rev / maxSalesVal) * 145;
                               return { x, y, pt, idx };
                             });
                             const poly = coords.map((c) => `${c.x},${c.y}`).join(" ");
                             const areaPath =
                               coords.length > 0
-                                ? `M ${coords[0].x} 184 L ${coords.map((c) => `${c.x} ${c.y}`).join(" L ")} L ${coords[coords.length - 1].x} 184 Z`
+                                ? `M ${coords[0].x} 186 L ${coords.map((c) => `${c.x} ${c.y}`).join(" L ")} L ${coords[coords.length - 1].x} 186 Z`
                                 : "";
                             return (
                               <>
-                                {chartType === "area" ? (
-                                  <path d={areaPath} fill="var(--sv-accent-tint)" />
-                                ) : null}
+                                {chartType === "area" ? <path d={areaPath} fill="var(--sv-accent-tint)" opacity="0.72" /> : null}
                                 <polyline fill="none" stroke="var(--sv-accent)" strokeWidth="2.8" strokeLinejoin="round" points={poly} />
-                                {coords.map((c) => (
-                                  <g
-                                    key={c.pt.date}
-                                    onMouseEnter={() => setHoverDayIdx(c.idx)}
-                                    onMouseLeave={() => setHoverDayIdx(null)}
-                                    style={{ cursor: "pointer" }}
-                                  >
-                                    <circle cx={c.x} cy={c.y} r={hoverDayIdx === c.idx ? 7 : 5} fill="var(--sv-accent)" stroke="var(--sv-surface)" strokeWidth="2" />
-                                    <text x={c.x} y="202" textAnchor="middle" fontSize="10" fill="var(--sv-text-muted)">
-                                      {c.pt.date.slice(5)}
-                                    </text>
-                                  </g>
-                                ))}
+                                {coords.map((c) => {
+                                  const isHot = hoverInfo?.kind === "day" && hoverInfo.idx === c.idx;
+                                  return (
+                                    <g
+                                      key={c.pt.date}
+                                      onMouseEnter={(e) => {
+                                        trackCursor(e);
+                                        setHoverInfo({ kind: "day", idx: c.idx });
+                                      }}
+                                      onMouseMove={trackCursor}
+                                      onMouseLeave={() => setHoverInfo(null)}
+                                      style={{ cursor: "pointer" }}
+                                    >
+                                      <circle cx={c.x} cy={c.y} r={14} fill="transparent" />
+                                      <circle cx={c.x} cy={c.y} r={isHot ? 8 : 5} fill="var(--sv-accent)" stroke="var(--sv-surface)" strokeWidth="2.5" style={{ transition: "r 140ms ease" }} />
+                                      <text x={c.x} y="206" textAnchor="middle" fontSize="10" fill="var(--sv-text-muted)">
+                                        {c.pt.date.slice(5)}
+                                      </text>
+                                    </g>
+                                  );
+                                })}
                               </>
                             );
                           })()
@@ -489,16 +553,7 @@ export default function DashboardPage() {
               <div className="sv-grid-2">
                 {visibleWidgets.includes("category_valuation") ? (
                   <section className="sv-panel sv-chart-card">
-                    <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 10 }}>{dict.dashboard.categoryValTitle}</h2>
-                    {hoveredCat ? (
-                      <div className="sv-chart-tooltip">
-                        <strong>{hoveredCat.category}</strong>
-                        <div className="numeric-cell">{fmtMoney(hoveredCat.valuation, currency)}</div>
-                        <div className="sv-muted numeric-cell">
-                          {hoveredCat.sku_count} SKUs | {Number(hoveredCat.total_qty).toLocaleString("en-US")} units
-                        </div>
-                      </div>
-                    ) : null}
+                    <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 12 }}>{dict.dashboard.categoryValTitle}</h2>
                     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                       {summary.valuation_by_category.map((c, idx) => {
                         const val = Number.parseFloat(c.valuation) || 0;
@@ -506,16 +561,21 @@ export default function DashboardPage() {
                         return (
                           <div
                             key={c.category}
-                            onMouseEnter={() => setHoverCatIdx(idx)}
-                            onMouseLeave={() => setHoverCatIdx(null)}
+                            className="sv-pop-bar-row"
+                            onMouseEnter={(e) => {
+                              trackCursor(e);
+                              setHoverInfo({ kind: "cat", idx });
+                            }}
+                            onMouseMove={trackCursor}
+                            onMouseLeave={() => setHoverInfo(null)}
                             style={{ cursor: "pointer" }}
                           >
                             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 4 }}>
-                              <strong>{c.category}</strong>
+                              <strong>{localizeCategory(c.category, locale)}</strong>
                               <span className="numeric-cell">{fmtMoney(c.valuation, currency)}</span>
                             </div>
-                            <div style={{ height: 10, borderRadius: 999, background: "var(--sv-subtle)", overflow: "hidden" }}>
-                              <div style={{ width: `${pct}%`, height: "100%", borderRadius: 999, background: "var(--sv-accent)" }} />
+                            <div style={{ height: 11, borderRadius: 999, background: "var(--sv-subtle)", overflow: "hidden" }}>
+                              <div className="sv-bar-fill" style={{ width: `${pct}%`, height: "100%", borderRadius: 999, background: "var(--sv-accent)" }} />
                             </div>
                           </div>
                         );
@@ -526,28 +586,25 @@ export default function DashboardPage() {
 
                 {visibleWidgets.includes("location_valuation") ? (
                   <section className="sv-panel sv-chart-card">
-                    <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 10 }}>{dict.dashboard.locationValTitle}</h2>
-                    {hoveredLoc ? (
-                      <div className="sv-chart-tooltip">
-                        <strong className="sv-mono">{hoveredLoc.location_code}</strong> | {hoveredLoc.location_name}
-                        <div className="numeric-cell">{fmtMoney(hoveredLoc.valuation, currency)}</div>
-                        <div className="sv-muted numeric-cell">{hoveredLoc.sku_count} SKUs stored</div>
-                      </div>
-                    ) : null}
+                    <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 12 }}>{dict.dashboard.locationValTitle}</h2>
                     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                       {summary.valuation_by_location.map((l, idx) => (
                         <div
                           key={l.location_code}
-                          onMouseEnter={() => setHoverLocIdx(idx)}
-                          onMouseLeave={() => setHoverLocIdx(null)}
-                          className="sv-panel"
-                          style={{ padding: "10px 12px", display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" }}
+                          className="sv-panel sv-pop-card"
+                          onMouseEnter={(e) => {
+                            trackCursor(e);
+                            setHoverInfo({ kind: "loc", idx });
+                          }}
+                          onMouseMove={trackCursor}
+                          onMouseLeave={() => setHoverInfo(null)}
+                          style={{ padding: "10px 12px", display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer", gap: 10 }}
                         >
-                          <div>
+                          <div style={{ minWidth: 0 }}>
                             <strong className="sv-mono">{l.location_code}</strong> | {l.location_name}
-                            <div className="sv-muted numeric-cell">{l.sku_count} SKUs</div>
+                            <div className="sv-muted numeric-cell">{l.sku_count} SKU</div>
                           </div>
-                          <strong className="numeric-cell" style={{ color: "var(--sv-price-accent)" }}>
+                          <strong className="numeric-cell" style={{ color: "var(--sv-price-accent)", whiteSpace: "nowrap" }}>
                             {fmtMoney(l.valuation, currency)}
                           </strong>
                         </div>
@@ -561,9 +618,20 @@ export default function DashboardPage() {
                 <section className="sv-panel">
                   <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 10 }}>{dict.dashboard.movementsTitle}</h2>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-                    {summary.movements_by_type.map((m) => (
-                      <Link key={m.tx_type} href="/inventory" className="sv-badge sv-badge-accent numeric-cell" style={{ padding: "8px 12px" }}>
-                        <span className="sv-mono">{m.tx_type}</span>: {m.count} tx ({Number(m.total_qty_abs).toLocaleString("en-US")} qty)
+                    {summary.movements_by_type.map((m, idx) => (
+                      <Link
+                        key={m.tx_type}
+                        href="/inventory"
+                        className="sv-badge sv-badge-accent sv-pop-card numeric-cell"
+                        style={{ padding: "8px 12px" }}
+                        onMouseEnter={(e) => {
+                          trackCursor(e);
+                          setHoverInfo({ kind: "mov", idx });
+                        }}
+                        onMouseMove={trackCursor}
+                        onMouseLeave={() => setHoverInfo(null)}
+                      >
+                        <strong>{localizeMovementType(m.tx_type, locale)}</strong>: {m.count} tx ({Number(m.total_qty_abs).toLocaleString("en-US")})
                       </Link>
                     ))}
                   </div>
@@ -571,6 +639,10 @@ export default function DashboardPage() {
               ) : null}
             </div>
           )}
+
+          <SvHoverTooltip visible={hoverInfo !== null && tooltipBody !== null} x={cursor.x} y={cursor.y}>
+            {tooltipBody}
+          </SvHoverTooltip>
         </div>
       )}
     </AppShell>

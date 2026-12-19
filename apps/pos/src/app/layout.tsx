@@ -15,6 +15,10 @@ export const metadata: Metadata = {
   title: "Stockvera POS | Offline-First Cashier Terminal",
   description: "Offline-First POS PWA powered by IndexedDB and Spatial Glass",
   manifest: `${basePath}/manifest.json`,
+  icons: {
+    icon: [{ url: `${basePath}/icon.svg`, type: "image/svg+xml" }],
+    shortcut: `${basePath}/icon.svg`,
+  },
 };
 
 export default function PosRootLayout({ children }: { children: React.ReactNode }) {

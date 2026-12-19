@@ -2,34 +2,74 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import React from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAppearance } from "@/components/AppearanceProvider";
+import { NavIcon, type NavIconName } from "@/components/NavIcons";
 import { OnboardingTour } from "@/components/OnboardingTour";
+import { WinterSnowfall } from "@/components/WinterSnowfall";
+
+interface NavItem {
+  href: string;
+  label: string;
+  short: string;
+  id: string;
+  icon: NavIconName;
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { dict, locale, toggleLocale, session, signOut, workspaceSettings } = useAppearance();
+  const { dict, locale, toggleLocale, appearance, session, signOut, workspaceSettings } = useAppearance();
+  const isID = locale === "id";
 
-  const navItems = [
-    { href: "/", label: dict.nav.dashboard, short: dict.nav.short.dashboard, id: "rail-home", icon: "home" },
-    { href: "/catalog", label: dict.nav.catalog, short: dict.nav.short.catalog, id: "rail-catalog", icon: "box" },
-    { href: "/wms", label: dict.nav.wms, short: dict.nav.short.wms, id: "rail-wms", icon: "truck" },
-    { href: "/inventory", label: dict.nav.inventory, short: dict.nav.short.inventory, id: "rail-inventory", icon: "layers" },
-    { href: "/reports", label: dict.nav.reports, short: dict.nav.short.reports, id: "rail-reports", icon: "chart" },
-    { href: "/settings", label: dict.nav.settings, short: dict.nav.short.settings, id: "rail-settings", icon: "gear" },
-    { href: "/help", label: dict.nav.help, short: dict.nav.short.help, id: "rail-help", icon: "help" },
-  ];
+  const [burgerOpen, setBurgerOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState("");
+  const [isCompact, setIsCompact] = useState(false);
 
-  if (workspaceSettings.show_billing_nav) {
-    navItems.splice(5, 0, {
-      href: "/billing",
-      label: dict.nav.billing,
-      short: dict.nav.short.billing,
-      id: "rail-billing",
-      icon: "card",
-    });
-  }
+  const railRef = useRef<HTMLDivElement>(null);
+  const railItemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
+  const [railIndicator, setRailIndicator] = useState<{ top: number; height: number; visible: boolean }>({
+    top: 0,
+    height: 44,
+    visible: false,
+  });
+
+  const topNavRef = useRef<HTMLElement>(null);
+  const topItemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
+  const [topIndicator, setTopIndicator] = useState<{ left: number; width: number; visible: boolean }>({
+    left: 0,
+    width: 60,
+    visible: false,
+  });
+
+  const navItems: NavItem[] = useMemo(() => {
+    const base: NavItem[] = [
+      { href: "/", label: dict.nav.dashboard, short: dict.nav.short.dashboard, id: "rail-home", icon: "home" },
+      { href: "/catalog", label: dict.nav.catalog, short: dict.nav.short.catalog, id: "rail-catalog", icon: "box" },
+      { href: "/wms", label: dict.nav.wms, short: dict.nav.short.wms, id: "rail-wms", icon: "truck" },
+      { href: "/inventory", label: dict.nav.inventory, short: dict.nav.short.inventory, id: "rail-inventory", icon: "layers" },
+      { href: "/reports", label: dict.nav.reports, short: dict.nav.short.reports, id: "rail-reports", icon: "chart" },
+      { href: "/settings", label: dict.nav.settings, short: dict.nav.short.settings, id: "rail-settings", icon: "gear" },
+      { href: "/help", label: dict.nav.help, short: dict.nav.short.help, id: "rail-help", icon: "help" },
+    ];
+    if (workspaceSettings.show_billing_nav) {
+      base.splice(5, 0, {
+        href: "/billing",
+        label: dict.nav.billing,
+        short: dict.nav.short.billing,
+        id: "rail-billing",
+        icon: "card",
+      });
+    }
+    return base;
+  }, [dict, workspaceSettings.show_billing_nav]);
+
+  // Priority+ Overflow on Top Pill Navbar: keep up to 6 primary links visible; rest move to "More".
+  const maxTopPrimary = 6;
+  const topPrimaryItems = navItems.length > maxTopPrimary ? navItems.slice(0, maxTopPrimary) : navItems;
+  const topOverflowItems = navItems.length > maxTopPrimary ? navItems.slice(maxTopPrimary) : [];
 
   function isNavActive(href: string): boolean {
     if (href === "/") return pathname === "/";
@@ -39,6 +79,89 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return pathname.startsWith(href);
   }
 
+  const activeItem = navItems.find((n) => isNavActive(n.href)) || navItems[0];
+  const snowActive = appearance.theme_preset === "winter" && appearance.glass_custom_config?.snow_enabled !== false;
+  const compactMode = appearance.compact_nav_mode || "navbar_transform";
+
+  // Track viewport compact breakpoint (<= 960px) to transform rail smoothly into sticky navbar or burger.
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 960px)");
+    const sync = () => setIsCompact(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
+  // Close menus on route change.
+  useEffect(() => {
+    setBurgerOpen(false);
+    setMoreOpen(false);
+  }, [pathname]);
+
+  // Cmd/Ctrl+K Quick Jump Command Palette.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdOpen((prev) => !prev);
+      } else if (e.key === "Escape") {
+        setCmdOpen(false);
+        setBurgerOpen(false);
+        setMoreOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Gliding indicator measurement for left Floating Rail.
+  useLayoutEffect(() => {
+    if (isCompact || appearance.nav_shell === "top_pill") return;
+    const el = railItemRefs.current[activeItem.href];
+    const container = railRef.current;
+    if (!el || !container) {
+      setRailIndicator((p) => ({ ...p, visible: false }));
+      return;
+    }
+    setRailIndicator({
+      top: el.offsetTop,
+      height: el.offsetHeight,
+      visible: true,
+    });
+  }, [activeItem.href, isCompact, appearance.nav_shell, locale, navItems.length]);
+
+  // Gliding indicator measurement for Top Pill Navbar.
+  useLayoutEffect(() => {
+    if (appearance.nav_shell !== "top_pill") return;
+    const el = topItemRefs.current[activeItem.href];
+    const container = topNavRef.current;
+    if (!el || !container) {
+      setTopIndicator((p) => ({ ...p, visible: false }));
+      return;
+    }
+    setTopIndicator({
+      left: el.offsetLeft,
+      width: el.offsetWidth,
+      visible: true,
+    });
+  }, [activeItem.href, appearance.nav_shell, locale, navItems.length, isCompact]);
+
+  const cmdTargets = useMemo(() => {
+    const extras = [
+      { href: "/settings/appearance", label: isID ? "Tema, Kaca & Warna" : "Appearance & Glass Studio" },
+      { href: "/team", label: isID ? "Tim & Hak Akses (RBAC)" : "Team & Access Control" },
+      { href: "/settings/audit", label: isID ? "Log Aktivitas Staf (Owner)" : "Staff Activity Audit Log" },
+      { href: "/settings/integrations", label: isID ? "API & Marketplace" : "API & Marketplaces" },
+    ];
+    const all = [
+      ...navItems.map((n) => ({ href: n.href, label: n.label })),
+      ...extras,
+    ];
+    const q = cmdQuery.trim().toLowerCase();
+    if (!q) return all;
+    return all.filter((item) => item.label.toLowerCase().includes(q) || item.href.toLowerCase().includes(q));
+  }, [navItems, cmdQuery, isID]);
+
   async function handleSignOut() {
     await signOut();
     router.push("/login");
@@ -46,123 +169,273 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="sv-shell-frame">
-      <aside className="sv-floating-rail" aria-label="Workspace Floating Rail">
-        {navItems.map((item) => {
-          const active = isNavActive(item.href);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              id={item.id}
-              className={`sv-rail-link ${active ? "is-active" : ""}`}
-              title={item.label}
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                {item.icon === "home" ? (
-                  <path
-                    d="M3 10.5L12 3L21 10.5V20C21 20.55 20.55 21 20 21H4C3.45 21 3 20.55 3 20V10.5Z"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinejoin="round"
-                  />
-                ) : item.icon === "box" ? (
-                  <>
-                    <path d="M3 7L12 3L21 7V17L12 21L3 17V7Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-                    <path d="M3 7L12 11L21 7M12 11V21" stroke="currentColor" strokeWidth="1.8" />
-                  </>
-                ) : item.icon === "truck" ? (
-                  <>
-                    <rect x="2" y="6" width="12" height="10" rx="2" stroke="currentColor" strokeWidth="1.8" />
-                    <path d="M14 9H18.5L21 12V16H14V9Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-                    <circle cx="7" cy="18" r="2" stroke="currentColor" strokeWidth="1.8" />
-                    <circle cx="17.5" cy="18" r="2" stroke="currentColor" strokeWidth="1.8" />
-                  </>
-                ) : item.icon === "layers" ? (
-                  <>
-                    <path d="M12 3L3 8L12 13L21 8L12 3Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-                    <path d="M3 13L12 18L21 13" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                    <path d="M3 17.5L12 22L21 17.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                  </>
-                ) : item.icon === "chart" ? (
-                  <path d="M4 20V14M10 20V8M16 20V11M21 20H3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                ) : item.icon === "card" ? (
-                  <>
-                    <rect x="2.5" y="5.5" width="19" height="13" rx="2.5" stroke="currentColor" strokeWidth="1.8" />
-                    <path d="M2.5 10H21.5" stroke="currentColor" strokeWidth="1.8" />
-                  </>
-                ) : item.icon === "help" ? (
-                  <>
-                    <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.8" />
-                    <path d="M9.5 9.5C9.5 8.1 10.6 7 12 7C13.4 7 14.5 8.1 14.5 9.4C14.5 10.6 13.4 11.2 12.4 11.8C12.1 12 12 12.3 12 13V13.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                    <circle cx="12" cy="16.8" r="1" fill="currentColor" />
-                  </>
-                ) : (
-                  <>
-                    <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8" />
-                    <path
-                      d="M12 2V4.5M12 19.5V22M4.93 4.93L6.7 6.7M17.3 17.3L19.07 19.07M2 12H4.5M19.5 12H22M4.93 19.07L6.7 17.3M17.3 6.7L19.07 4.93"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                    />
-                  </>
-                )}
-              </svg>
-              <span>{item.short}</span>
-            </Link>
-          );
-        })}
+      <WinterSnowfall enabled={snowActive} />
+
+      <aside className="sv-floating-rail" data-tour="rail-nav" aria-label="Workspace Floating Rail">
+        <div className="sv-rail-scroll" ref={railRef}>
+          {railIndicator.visible ? (
+            <span
+              className="sv-rail-indicator"
+              aria-hidden="true"
+              style={{
+                transform: `translateY(${railIndicator.top}px)`,
+                height: `${railIndicator.height}px`,
+              }}
+            />
+          ) : null}
+          {navItems.map((item) => {
+            const active = isNavActive(item.href);
+            return (
+              <Link
+                key={item.href}
+                ref={(node) => {
+                  railItemRefs.current[item.href] = node;
+                }}
+                href={item.href}
+                id={item.id}
+                className={`sv-rail-link ${active ? "is-active" : ""}`}
+                title={item.label}
+              >
+                <NavIcon name={item.icon} active={active} size={20} />
+                <span>{item.short}</span>
+              </Link>
+            );
+          })}
+        </div>
+
+        {snowActive ? (
+          <div className="sv-winter-snowdrift" aria-hidden="true">
+            <svg viewBox="0 0 120 26" preserveAspectRatio="none" width="100%" height="26">
+              <path
+                d="M0,18 C14,8 28,20 44,12 C60,4 74,18 92,10 C104,5 114,12 120,14 L120,26 L0,26 Z"
+                fill="rgba(255,255,255,0.92)"
+              />
+              <path
+                d="M0,21 C20,14 38,24 62,15 C84,8 102,20 120,17 L120,26 L0,26 Z"
+                fill="rgba(224,242,254,0.88)"
+              />
+            </svg>
+          </div>
+        ) : null}
       </aside>
 
       <div className="sv-shell-main">
         <header className="sv-top-capsule">
-          <div className="sv-capsule-left">
-            <div className="sv-brand">
-              <svg width="28" height="28" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-                <rect x="2" y="2" width="32" height="32" rx="8" fill="var(--sv-accent-tint)" stroke="var(--sv-accent)" strokeWidth="2" />
-                <rect x="9" y="8" width="18" height="6" rx="2" fill="var(--sv-accent)" />
-                <rect x="9" y="16" width="8" height="11" rx="2" fill="var(--sv-accent-strong)" />
-                <rect x="19" y="16" width="8" height="11" rx="2" fill="var(--sv-emerald)" />
-              </svg>
-              <div>
-                <div className="sv-brand-title">{dict.brand.name}</div>
-                <div className="sv-brand-sub">
-                  {session ? `${session.tenant.name} (${session.tenant.code})` : dict.nav.wms}
+          <div className="sv-capsule-main-row">
+            <div className="sv-capsule-left">
+              {isCompact && compactMode === "burger" ? (
+                <button
+                  type="button"
+                  id="btn-burger-menu"
+                  className={`sv-burger-btn ${burgerOpen ? "is-open" : ""}`}
+                  aria-label={isID ? "Buka menu navigasi" : "Toggle navigation menu"}
+                  aria-expanded={burgerOpen}
+                  onClick={() => setBurgerOpen((p) => !p)}
+                >
+                  <span />
+                  <span />
+                  <span />
+                </button>
+              ) : null}
+
+              <Link href="/" className="sv-brand">
+                <svg width="28" height="28" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                  <rect x="2" y="2" width="32" height="32" rx="8" fill="var(--sv-accent-tint)" stroke="var(--sv-accent)" strokeWidth="2" />
+                  <rect x="9" y="8" width="18" height="6" rx="2" fill="var(--sv-accent)" />
+                  <rect x="9" y="16" width="8" height="11" rx="2" fill="var(--sv-accent-strong)" />
+                  <rect x="19" y="16" width="8" height="11" rx="2" fill="var(--sv-emerald)" />
+                </svg>
+                <div>
+                  <div className="sv-brand-title">{dict.brand.name}</div>
+                  <div className="sv-brand-sub">
+                    {session ? `${session.tenant.name} (${session.tenant.code})` : dict.nav.wms}
+                  </div>
                 </div>
-              </div>
+              </Link>
+
+              <nav ref={topNavRef} className="sv-top-nav" aria-label="Primary Top Navigation">
+                {topIndicator.visible ? (
+                  <span
+                    className="sv-pill-indicator"
+                    aria-hidden="true"
+                    style={{
+                      transform: `translateX(${topIndicator.left}px)`,
+                      width: `${topIndicator.width}px`,
+                    }}
+                  />
+                ) : null}
+                {topPrimaryItems.map((item) => {
+                  const active = isNavActive(item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      ref={(node) => {
+                        topItemRefs.current[item.href] = node;
+                      }}
+                      href={item.href}
+                      className={`sv-pill-link ${active ? "is-active" : ""}`}
+                    >
+                      <NavIcon name={item.icon} active={active} size={16} />
+                      <span>{item.short}</span>
+                    </Link>
+                  );
+                })}
+                {topOverflowItems.length > 0 ? (
+                  <div className="sv-more-wrap">
+                    <button
+                      type="button"
+                      className={`sv-pill-link ${topOverflowItems.some((o) => isNavActive(o.href)) ? "is-active" : ""}`}
+                      aria-expanded={moreOpen}
+                      onClick={() => setMoreOpen((p) => !p)}
+                    >
+                      <span>{isID ? "Lainnya" : "More"} ({topOverflowItems.length})</span>
+                    </button>
+                    {moreOpen ? (
+                      <div className="sv-more-menu" role="menu">
+                        {topOverflowItems.map((item) => {
+                          const active = isNavActive(item.href);
+                          return (
+                            <Link
+                              key={item.href}
+                              href={item.href}
+                              className={`sv-select-option ${active ? "is-selected" : ""}`}
+                              onClick={() => setMoreOpen(false)}
+                            >
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                                <NavIcon name={item.icon} active={false} size={16} />
+                                {item.label}
+                              </span>
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </nav>
             </div>
 
-            <nav className="sv-top-nav" aria-label="Primary Top Navigation">
-              {navItems.map((item) => (
+            <div className="sv-capsule-right">
+              <button
+                type="button"
+                className="sv-btn sv-btn-subtle sv-cmd-btn"
+                id="btn-quick-jump"
+                title={isID ? "Lompat Cepat (Ctrl+K)" : "Quick Jump (Ctrl+K)"}
+                onClick={() => setCmdOpen(true)}
+              >
+                <span className="sv-cmd-label">{isID ? "Cari Menu" : "Jump"}</span>
+                <kbd className="sv-mono" style={{ fontSize: 10, opacity: 0.72 }}>Ctrl+K</kbd>
+              </button>
+              <button type="button" className="sv-btn sv-btn-subtle" id="btn-locale-toggle" onClick={toggleLocale}>
+                {locale.toUpperCase()} | {locale === "en" ? "ID" : "EN"}
+              </button>
+              {session ? (
+                <button type="button" className="sv-btn sv-btn-outline" id="btn-sign-out" onClick={handleSignOut}>
+                  {dict.auth.signOut}
+                </button>
+              ) : (
+                <Link href="/login" className="sv-btn sv-btn-primary">
+                  {dict.auth.signInBtn}
+                </Link>
+              )}
+            </div>
+          </div>
+
+          {/* Sticky Navbar-Transform compact strip (shown only on narrow viewports when compactMode === navbar_transform) */}
+          {isCompact && compactMode === "navbar_transform" ? (
+            <nav className="sv-compact-transform-strip" aria-label="Compact Sticky Navigation">
+              {navItems.map((item) => {
+                const active = isNavActive(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`sv-compact-link ${active ? "is-active" : ""}`}
+                  >
+                    <NavIcon name={item.icon} active={active} size={17} />
+                    <span>{item.short}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+          ) : null}
+        </header>
+
+        <main key={pathname} className="sv-page-transition">
+          {children}
+        </main>
+      </div>
+
+      {/* Compact Burger Drawer */}
+      {isCompact && compactMode === "burger" && burgerOpen ? (
+        <div className="sv-drawer-backdrop" onClick={() => setBurgerOpen(false)}>
+          <aside
+            className="sv-drawer-panel"
+            role="dialog"
+            aria-label={isID ? "Menu Navigasi" : "Navigation Menu"}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+              <strong>{dict.brand.name}</strong>
+              <button type="button" className="sv-btn sv-btn-outline" style={{ padding: "4px 10px", minHeight: 32 }} onClick={() => setBurgerOpen(false)}>
+                x
+              </button>
+            </div>
+            {navItems.map((item) => {
+              const active = isNavActive(item.href);
+              return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`sv-pill-link ${isNavActive(item.href) ? "is-active" : ""}`}
+                  className={`sv-drawer-link ${active ? "is-active" : ""}`}
+                  onClick={() => setBurgerOpen(false)}
                 >
-                  {item.label}
+                  <NavIcon name={item.icon} active={active} size={18} />
+                  <span>{item.label}</span>
                 </Link>
+              );
+            })}
+          </aside>
+        </div>
+      ) : null}
+
+      {/* Quick Jump Command Palette (Ctrl+K) */}
+      {cmdOpen ? (
+        <div className="sv-tour-backdrop" role="dialog" aria-modal="true" onClick={() => setCmdOpen(false)}>
+          <div className="sv-tour-modal" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <input
+              type="text"
+              className="sv-input"
+              autoFocus
+              placeholder={isID ? "Cari halaman atau pengaturan..." : "Jump to any page or setting..."}
+              value={cmdQuery}
+              onChange={(e) => setCmdQuery(e.target.value)}
+            />
+            <div style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 280, overflowY: "auto" }}>
+              {cmdTargets.map((t) => (
+                <button
+                  key={t.href}
+                  type="button"
+                  className="sv-select-option"
+                  onClick={() => {
+                    setCmdOpen(false);
+                    setCmdQuery("");
+                    router.push(t.href);
+                  }}
+                >
+                  <strong>{t.label}</strong>
+                  <span className="sv-mono sv-muted" style={{ fontSize: 11 }}>{t.href}</span>
+                </button>
               ))}
-            </nav>
+              {cmdTargets.length === 0 ? (
+                <div className="sv-muted" style={{ padding: 10 }}>
+                  {isID ? "Tidak ada menu yang cocok." : "No matching pages."}
+                </div>
+              ) : null}
+            </div>
           </div>
-
-          <div className="sv-capsule-right">
-            <button type="button" className="sv-btn sv-btn-subtle" id="btn-locale-toggle" onClick={toggleLocale}>
-              {locale.toUpperCase()} | {locale === "en" ? "ID" : "EN"}
-            </button>
-            {session ? (
-              <button type="button" className="sv-btn sv-btn-outline" id="btn-sign-out" onClick={handleSignOut}>
-                {dict.auth.signOut}
-              </button>
-            ) : (
-              <Link href="/login" className="sv-btn sv-btn-primary">
-                {dict.auth.signInBtn}
-              </Link>
-            )}
-          </div>
-        </header>
-
-        <main>{children}</main>
-      </div>
+        </div>
+      ) : null}
 
       {session ? <OnboardingTour /> : null}
     </div>

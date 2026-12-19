@@ -92,21 +92,29 @@ export interface QRISIntent {
   paid_at?: string;
 }
 
+let posInflightRefresh: Promise<string | null> | null = null;
+
 async function refreshPosToken(): Promise<string | null> {
-  try {
-    const res = await fetch(`${API_BASE_URL}/v1/auth/refresh`, {
-      method: "POST",
-      credentials: "include",
-    });
-    if (!res.ok) return null;
-    const fresh = (await res.json()) as PosSession;
-    if (typeof window !== "undefined" && fresh.access_token) {
-      localStorage.setItem(POS_SESSION_KEY, JSON.stringify(fresh));
+  if (posInflightRefresh) return posInflightRefresh;
+  posInflightRefresh = (async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/v1/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+      });
+      if (!res.ok) return null;
+      const fresh = (await res.json()) as PosSession;
+      if (typeof window !== "undefined" && fresh.access_token) {
+        localStorage.setItem(POS_SESSION_KEY, JSON.stringify(fresh));
+      }
+      return fresh.access_token || null;
+    } catch {
+      return null;
+    } finally {
+      posInflightRefresh = null;
     }
-    return fresh.access_token || null;
-  } catch {
-    return null;
-  }
+  })();
+  return posInflightRefresh;
 }
 
 async function posRequest<T>(

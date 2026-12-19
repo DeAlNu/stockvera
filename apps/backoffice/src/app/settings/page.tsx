@@ -9,12 +9,15 @@ import { SvSelect } from "@/components/ui/SvSelect";
 import { updateWorkspaceSettings, type WorkspaceSettings } from "@/lib/api";
 
 export default function SettingsHubPage() {
-  const { dict, locale, session, hydrated, workspaceSettings, setWorkspaceSettingsLocal, setTourOpen } = useAppearance();
+  const { dict, locale, session, hydrated, workspaceSettings, setWorkspaceSettingsLocal, uxPrefs, saveUXPrefs, setTourOpen } = useAppearance();
   const isID = locale === "id";
   const token = session?.access_token;
   const canEdit = session?.user.role_code === "OWNER" || session?.user.role_code === "MANAGER";
 
   const [draft, setDraft] = useState<WorkspaceSettings>(workspaceSettings);
+  const [sessionMode, setSessionMode] = useState<string>(uxPrefs.session_mode || "device_remember");
+  const [sessionMaxMin, setSessionMaxMin] = useState<number>(uxPrefs.session_max_minutes || 480);
+  const [idleTimeoutMin, setIdleTimeoutMin] = useState<number>(uxPrefs.idle_timeout_minutes ?? 0);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -23,6 +26,12 @@ export default function SettingsHubPage() {
     setDraft(workspaceSettings);
   }, [workspaceSettings]);
 
+  useEffect(() => {
+    setSessionMode(uxPrefs.session_mode || "device_remember");
+    setSessionMaxMin(uxPrefs.session_max_minutes || 480);
+    setIdleTimeoutMin(uxPrefs.idle_timeout_minutes ?? 0);
+  }, [uxPrefs.session_mode, uxPrefs.session_max_minutes, uxPrefs.idle_timeout_minutes]);
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!token) return;
@@ -30,10 +39,18 @@ export default function SettingsHubPage() {
     setStatusMsg(null);
     setErrorMsg(null);
     try {
-      const saved = await updateWorkspaceSettings(token, draft, locale);
-      setWorkspaceSettingsLocal(saved);
-      setDraft(saved);
-      setStatusMsg(isID ? "Pengaturan workspace tersimpan dan langsung aktif." : "Workspace settings saved and active across all pages.");
+      await saveUXPrefs({
+        ...uxPrefs,
+        session_mode: sessionMode as "device_remember" | "tab_session" | "strict_duration",
+        session_max_minutes: sessionMaxMin,
+        idle_timeout_minutes: idleTimeoutMin,
+      });
+      if (canEdit) {
+        const saved = await updateWorkspaceSettings(token, draft, locale);
+        setWorkspaceSettingsLocal(saved);
+        setDraft(saved);
+      }
+      setStatusMsg(isID ? "Pengaturan workspace & kebijakan sesi Anda berhasil disimpan." : "Workspace settings & session policy saved.");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to save workspace settings");
     } finally {
@@ -148,9 +165,9 @@ export default function SettingsHubPage() {
                   {isID ? "Sinyal Stok, Kedaluwarsa FEFO & Modul Billing" : "Stock Health Thresholds & Navigation"}
                 </h2>
 
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10 }}>
+                <div className="sv-aligned-field-row">
                   <div className="sv-field">
-                    <label htmlFor="cfg-low-pct">{isID ? "Ambang Peringatan Reorder (%)" : "Reorder Warning (% of Min)"}</label>
+                    <label htmlFor="cfg-low-pct">{isID ? "Ambang Reorder (%)" : "Reorder Warning (%)"}</label>
                     <input
                       id="cfg-low-pct"
                       type="number"
@@ -163,7 +180,7 @@ export default function SettingsHubPage() {
                     />
                   </div>
                   <div className="sv-field">
-                    <label htmlFor="cfg-exp-crit">{isID ? "Kritis Kedaluwarsa (Hari)" : "FEFO Critical Days"}</label>
+                    <label htmlFor="cfg-exp-crit">{isID ? "Kritis FEFO (Hari)" : "FEFO Critical (Days)"}</label>
                     <input
                       id="cfg-exp-crit"
                       type="number"
@@ -176,7 +193,7 @@ export default function SettingsHubPage() {
                     />
                   </div>
                   <div className="sv-field">
-                    <label htmlFor="cfg-exp-warn">{isID ? "Peringatan FEFO (Hari)" : "FEFO Warning Days"}</label>
+                    <label htmlFor="cfg-exp-warn">{isID ? "Peringatan FEFO (Hari)" : "FEFO Warning (Days)"}</label>
                     <input
                       id="cfg-exp-warn"
                       type="number"
@@ -213,6 +230,64 @@ export default function SettingsHubPage() {
                 </div>
               </section>
             </div>
+
+            <section className="sv-panel" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <h2 style={{ fontSize: 17, fontWeight: 800 }}>
+                {isID ? "Keamanan Sesi & Auto-Logout (Per Pengguna)" : "Session Persistence & Idle Security (Per User)"}
+              </h2>
+              <p className="sv-muted" style={{ margin: 0 }}>
+                {isID
+                  ? "Atur agar Anda tidak tiba-tiba keluar saat diam lama. Sistem kini otomatis memperbarui token secara diam-diam (single-flight silent refresh) kecuali Anda memilih batasan ketat."
+                  : "Prevent unexpected idle logouts. Silent single-flight refresh keeps your session alive automatically unless you opt into strict timeouts."}
+              </p>
+              <div className="sv-aligned-field-row">
+                <div className="sv-field">
+                  <label htmlFor="cfg-session-mode">{isID ? "Mode Penyimpanan Login" : "Session Persistence Mode"}</label>
+                  <SvSelect
+                    id="cfg-session-mode"
+                    value={sessionMode}
+                    onChange={setSessionMode}
+                    options={[
+                      { value: "device_remember", label: isID ? "Tetap Masuk di Perangkat Ini (30 Hari)" : "Keep Signed In on This Device (30d)" },
+                      { value: "tab_session", label: isID ? "Selama Tab / Browser Terbuka" : "Active Browser Tab Only" },
+                      { value: "strict_duration", label: isID ? "Durasi Sesi Ketat (Batas Waktu)" : "Strict Max Session Duration" },
+                    ]}
+                  />
+                </div>
+                {sessionMode === "strict_duration" ? (
+                  <div className="sv-field">
+                    <label htmlFor="cfg-session-max">{isID ? "Batas Maksimal Sesi" : "Max Session Length"}</label>
+                    <SvSelect
+                      id="cfg-session-max"
+                      value={String(sessionMaxMin)}
+                      onChange={(v) => setSessionMaxMin(Number(v))}
+                      options={[
+                        { value: "30", label: isID ? "30 Menit" : "30 Minutes" },
+                        { value: "60", label: isID ? "1 Jam" : "1 Hour" },
+                        { value: "240", label: isID ? "4 Jam" : "4 Hours" },
+                        { value: "480", label: isID ? "8 Jam (1 Shift)" : "8 Hours (1 Shift)" },
+                        { value: "1440", label: isID ? "24 Jam" : "24 Hours" },
+                      ]}
+                    />
+                  </div>
+                ) : null}
+                <div className="sv-field">
+                  <label htmlFor="cfg-idle-timeout">{isID ? "Auto-Logout Saat Diam (Idle)" : "Idle Auto-Logout Timer"}</label>
+                  <SvSelect
+                    id="cfg-idle-timeout"
+                    value={String(idleTimeoutMin)}
+                    onChange={(v) => setIdleTimeoutMin(Number(v))}
+                    options={[
+                      { value: "0", label: isID ? "Nonaktif (Jangan Keluarkan Otomatis)" : "Disabled (Never Kick on Idle)" },
+                      { value: "15", label: isID ? "15 Menit" : "15 Minutes" },
+                      { value: "30", label: isID ? "30 Menit" : "30 Minutes" },
+                      { value: "60", label: isID ? "1 Jam" : "1 Hour" },
+                      { value: "120", label: isID ? "2 Jam" : "2 Hours" },
+                    ]}
+                  />
+                </div>
+              </div>
+            </section>
 
             <section className="sv-panel" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>

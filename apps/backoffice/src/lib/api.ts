@@ -31,6 +31,9 @@ export interface SessionData {
     allow_negative_stock: boolean;
   };
   preferences: AppearancePreferences;
+  session_mode?: "device_remember" | "tab_session" | "strict_duration";
+  session_max_minutes?: number;
+  idle_timeout_minutes?: number;
 }
 
 export interface ApiProblem {
@@ -39,21 +42,56 @@ export interface ApiProblem {
   error_code?: string;
 }
 
-async function tryRefreshAccessToken(): Promise<string | null> {
-  try {
-    const res = await fetch(`${API_BASE_URL}/v1/auth/refresh`, {
-      method: "POST",
-      credentials: "include",
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as SessionData;
-    if (typeof window !== "undefined" && data.access_token) {
-      localStorage.setItem("stockvera_access_token", data.access_token);
-    }
-    return data.access_token || null;
-  } catch {
-    return null;
+let inflightRefresh: Promise<string | null> | null = null;
+
+export function getStoredAccessToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return sessionStorage.getItem("stockvera_access_token") || localStorage.getItem("stockvera_access_token");
+}
+
+export function setStoredAccessToken(token: string, sessionMode?: string): void {
+  if (typeof window === "undefined") return;
+  const activeMode = sessionMode || localStorage.getItem("stockvera_session_mode") || "device_remember";
+  if (activeMode === "tab_session") {
+    sessionStorage.setItem("stockvera_access_token", token);
+    localStorage.removeItem("stockvera_access_token");
+  } else {
+    localStorage.setItem("stockvera_access_token", token);
+    sessionStorage.removeItem("stockvera_access_token");
   }
+  if (sessionMode) {
+    localStorage.setItem("stockvera_session_mode", sessionMode);
+  }
+}
+
+export function clearStoredAccessToken(): void {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem("stockvera_access_token");
+  sessionStorage.removeItem("stockvera_access_token");
+}
+
+export async function tryRefreshAccessToken(): Promise<string | null> {
+  if (inflightRefresh) return inflightRefresh;
+  inflightRefresh = (async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/v1/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as SessionData;
+      if (typeof window !== "undefined" && data.access_token) {
+        setStoredAccessToken(data.access_token, data.session_mode);
+        window.dispatchEvent(new CustomEvent("stockvera:token-refreshed", { detail: data }));
+      }
+      return data.access_token || null;
+    } catch {
+      return null;
+    } finally {
+      inflightRefresh = null;
+    }
+  })();
+  return inflightRefresh;
 }
 
 async function apiRequest<T>(
@@ -63,11 +101,12 @@ async function apiRequest<T>(
   locale = "en",
   retried = false
 ): Promise<T> {
+  const activeToken = retried ? getStoredAccessToken() || token : token || getStoredAccessToken() || undefined;
   const headers = new Headers(opts.headers);
   headers.set("Content-Type", "application/json");
   headers.set("Accept-Language", locale);
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
+  if (activeToken) {
+    headers.set("Authorization", `Bearer ${activeToken}`);
   }
 
   const res = await fetch(`${API_BASE_URL}${path}`, {
@@ -76,7 +115,7 @@ async function apiRequest<T>(
     credentials: "include",
   });
 
-  if (res.status === 401 && !retried && token && !path.startsWith("/v1/auth/")) {
+  if (res.status === 401 && !retried && activeToken && !path.startsWith("/v1/auth/")) {
     const freshToken = await tryRefreshAccessToken();
     if (freshToken) {
       return apiRequest<T>(path, opts, freshToken, locale, true);
@@ -946,6 +985,7 @@ export async function syncChannelStock(token: string, connectionId: string, loca
 export interface DemoSeedResult {
   already_seeded: boolean;
   tenant_id: string;
+  locations_total?: number;
   products_created: number;
   staff_created: number;
   batches_created: number;
@@ -982,6 +1022,9 @@ export interface DashboardWidgetConfig {
 export interface UXPreferences {
   onboarding_completed: boolean;
   dashboard_config: DashboardWidgetConfig;
+  session_mode?: "device_remember" | "tab_session" | "strict_duration";
+  session_max_minutes?: number;
+  idle_timeout_minutes?: number;
 }
 
 export async function getWorkspaceSettings(token: string, locale: string, signal?: AbortSignal): Promise<WorkspaceSettings> {

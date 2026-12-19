@@ -16,6 +16,7 @@ import {
   type MarginABCReport,
 } from "@/lib/api";
 import { exportToCSV, exportToXLSX } from "@/lib/export";
+import { localizeCategory } from "@/lib/localize";
 
 function defaultDates(): { from: string; to: string } {
   const now = new Date();
@@ -122,7 +123,7 @@ export default function ReportsPage() {
     groupBy === "abc"
       ? groupByKey(processedABC, (i) => `Class ${i.abc_class}`)
       : groupBy === "category"
-      ? groupByKey(processedABC, (i) => i.category_name || "Other")
+      ? groupByKey(processedABC, (i) => localizeCategory(i.category_name || "Other", locale))
       : [{ group: "", items: processedABC }];
 
   async function handleExportCoretaxCSV() {
@@ -345,7 +346,7 @@ export default function ReportsPage() {
                                 <tr key={item.product_id}>
                                   <td className="sv-mono">{item.sku}</td>
                                   <td style={{ fontWeight: 600 }}>{item.name}</td>
-                                  <td>{item.category_name}</td>
+                                  <td>{localizeCategory(item.category_name, locale)}</td>
                                   <td className="num numeric-cell">{item.qty_sold_base} {item.base_uom_code}</td>
                                   <td className="num numeric-cell">{fmtMoney(item.net_revenue, currency)}</td>
                                   <td className="num numeric-cell">{fmtMoney(item.total_cogs, currency)}</td>

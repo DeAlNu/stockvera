@@ -13,6 +13,10 @@ const ibmPlex = IBM_Plex_Sans({ subsets: ["latin"], variable: "--font-ibm", weig
 export const metadata: Metadata = {
   title: "Stockvera Backoffice | WMS & Unified Operations",
   description: "Composable Multi-Tenant WMS & Offline-First POS SaaS",
+  icons: {
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+    shortcut: "/icon.svg",
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

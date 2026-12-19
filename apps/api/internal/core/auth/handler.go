@@ -5,8 +5,10 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -18,7 +20,29 @@ import (
 	"github.com/DeAlNu/stockvera/apps/api/internal/platform/httpjson"
 )
 
-var tenantCodeRe = regexp.MustCompile(`^[a-zA-Z0-9-]{3,32}$`)
+// LockoutChecker is implemented by middleware.RateLimiter to avoid import cycles.
+type LockoutChecker interface {
+	CheckLockout(ctx context.Context, key string) (locked bool, retryAfterSec int)
+	RecordFailure(ctx context.Context, key string, maxFailures int, lockDuration time.Duration) (locked bool, retryAfterSec int)
+	ClearFailures(ctx context.Context, key string)
+}
+
+var (
+	tenantCodeRe   = regexp.MustCompile(`^[a-zA-Z0-9-]{3,32}$`)
+	dummyArgonHash string
+)
+
+func init() {
+	if h, err := HashPassword("DummyTimingSafe1!"); err == nil {
+		dummyArgonHash = h
+	}
+}
+
+const (
+	loginMaxFailures   = 5
+	loginLockDuration  = 15 * time.Minute
+	rememberSessionTTL = 30 * 24 * time.Hour
+)
 
 // PrincipalExtractor decouples auth handlers from middleware package cycles.
 type PrincipalExtractor func(ctx context.Context) (userID uuid.UUID, tenantID uuid.UUID, ok bool)
@@ -28,11 +52,17 @@ type Handler struct {
 	pool             *pgxpool.Pool
 	tokens           *TokenService
 	extractPrincipal PrincipalExtractor
+	limiter          LockoutChecker
 }
 
 // NewHandler creates an auth Handler.
 func NewHandler(pool *pgxpool.Pool, tokens *TokenService, extractPrincipal PrincipalExtractor) *Handler {
 	return &Handler{pool: pool, tokens: tokens, extractPrincipal: extractPrincipal}
+}
+
+// SetRateLimiter attaches a Redis-backed rate limiter / brute-force lockout tracker.
+func (h *Handler) SetRateLimiter(rl LockoutChecker) {
+	h.limiter = rl
 }
 
 type registerRequest struct {
@@ -81,11 +111,29 @@ type entitlementsView struct {
 }
 
 type sessionResponse struct {
-	AccessToken  string                 `json:"access_token"`
-	User         userView               `json:"user"`
-	Tenant       tenantView             `json:"tenant"`
-	Entitlements entitlementsView       `json:"entitlements"`
-	Preferences  preferences.Appearance `json:"preferences"`
+	AccessToken        string                 `json:"access_token"`
+	User               userView               `json:"user"`
+	Tenant             tenantView             `json:"tenant"`
+	Entitlements       entitlementsView       `json:"entitlements"`
+	Preferences        preferences.Appearance `json:"preferences"`
+	SessionMode        string                 `json:"session_mode"`
+	SessionMaxMinutes  int                    `json:"session_max_minutes"`
+	IdleTimeoutMinutes int                    `json:"idle_timeout_minutes"`
+}
+
+func isStrongPassword(pw string) bool {
+	if len(pw) < 8 {
+		return false
+	}
+	var hasLetter, hasDigit bool
+	for _, r := range pw {
+		if unicode.IsLetter(r) {
+			hasLetter = true
+		} else if unicode.IsDigit(r) {
+			hasDigit = true
+		}
+	}
+	return hasLetter && hasDigit
 }
 
 // Register creates a new tenant workspace with a 14-day Unified Business trial.
@@ -108,6 +156,14 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 			"Invalid workspace registration input", "Data pendaftaran tidak valid",
 			"Provide workspace code (3-32 alphanumeric/hyphen), name, full name, valid email, and password (>= 8 chars).",
 			"Isi kode workspace (3-32 alfanumerik/strip), nama, nama lengkap, email valid, dan kata sandi (>= 8 karakter).")
+		return
+	}
+
+	if !isStrongPassword(req.Password) {
+		httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "WEAK_PASSWORD",
+			"Password too weak", "Kata sandi terlalu lemah",
+			"Password must be at least 8 characters and include both letters and numbers.",
+			"Kata sandi minimal 8 karakter dan wajib mengandung huruf serta angka.")
 		return
 	}
 
@@ -159,7 +215,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	setRefreshCookie(w, r, rawRefresh, expiresAt)
+	setRefreshCookie(w, r, rawRefresh, expiresAt, resp.SessionMode)
 	httpjson.WriteJSON(w, http.StatusCreated, resp)
 }
 
@@ -173,19 +229,49 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	normTenant := strings.ToLower(strings.TrimSpace(req.TenantCode))
+	normEmail := strings.ToLower(strings.TrimSpace(req.Email))
+	lockKey := "login:" + normTenant + ":" + normEmail
+
+	if h.limiter != nil {
+		if locked, retrySec := h.limiter.CheckLockout(r.Context(), lockKey); locked {
+			w.Header().Set("Retry-After", strconv.Itoa(retrySec))
+			httpjson.WriteProblem(w, r, http.StatusTooManyRequests, "ACCOUNT_LOCKED",
+				"Account temporarily locked",
+				"Akun dikunci sementara",
+				"Too many failed login attempts. Please wait 15 minutes before retrying.",
+				"Terlalu banyak percobaan login gagal. Silakan tunggu 15 menit sebelum mencoba lagi.")
+			return
+		}
+	}
+
 	var (
-		userID, tenantID                            uuid.UUID
-		tenantCode, tenantName, email, fullName     string
-		roleCode, prefLocale, pwHash                string
-		isActive                                    bool
+		userID, tenantID                        uuid.UUID
+		tenantCode, tenantName, email, fullName string
+		roleCode, prefLocale, pwHash            string
+		isActive                                bool
 	)
 	err := h.pool.QueryRow(r.Context(), `
 		SELECT user_id, tenant_id, tenant_code, tenant_name, email, full_name, role_code, preferred_locale, password_hash, is_active
 		FROM auth_lookup_user($1, $2)
-	`, strings.TrimSpace(req.TenantCode), strings.TrimSpace(req.Email)).Scan(
+	`, normTenant, normEmail).Scan(
 		&userID, &tenantID, &tenantCode, &tenantName, &email, &fullName, &roleCode, &prefLocale, &pwHash, &isActive,
 	)
 	if err != nil {
+		// Constant-time dummy check to prevent user enumeration timing leaks.
+		if dummyArgonHash != "" {
+			_, _ = VerifyPassword(req.Password, dummyArgonHash)
+		}
+		if h.limiter != nil {
+			if locked, retrySec := h.limiter.RecordFailure(r.Context(), lockKey, loginMaxFailures, loginLockDuration); locked {
+				w.Header().Set("Retry-After", strconv.Itoa(retrySec))
+				httpjson.WriteProblem(w, r, http.StatusTooManyRequests, "ACCOUNT_LOCKED",
+					"Account temporarily locked", "Akun dikunci sementara",
+					"Too many failed login attempts. Please wait 15 minutes before retrying.",
+					"Terlalu banyak percobaan login gagal. Silakan tunggu 15 menit sebelum mencoba lagi.")
+				return
+			}
+		}
 		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "INVALID_CREDENTIALS",
 			"Invalid workspace, email, or password", "Workspace, email, atau kata sandi salah",
 			"Verify your workspace code and credentials.", "Periksa kembali kode workspace dan kredensial Anda.")
@@ -200,10 +286,24 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 
 	matched, verifyErr := VerifyPassword(req.Password, pwHash)
 	if verifyErr != nil || !matched {
+		if h.limiter != nil {
+			if locked, retrySec := h.limiter.RecordFailure(r.Context(), lockKey, loginMaxFailures, loginLockDuration); locked {
+				w.Header().Set("Retry-After", strconv.Itoa(retrySec))
+				httpjson.WriteProblem(w, r, http.StatusTooManyRequests, "ACCOUNT_LOCKED",
+					"Account temporarily locked", "Akun dikunci sementara",
+					"Too many failed login attempts. Please wait 15 minutes before retrying.",
+					"Terlalu banyak percobaan login gagal. Silakan tunggu 15 menit sebelum mencoba lagi.")
+				return
+			}
+		}
 		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "INVALID_CREDENTIALS",
 			"Invalid workspace, email, or password", "Workspace, email, atau kata sandi salah",
 			"Verify your workspace code and credentials.", "Periksa kembali kode workspace dan kredensial Anda.")
 		return
+	}
+
+	if h.limiter != nil {
+		h.limiter.ClearFailures(r.Context(), lockKey)
 	}
 
 	resp, rawRefresh, expiresAt, err := h.buildAndPersistSession(r.Context(), tenantID, userID)
@@ -214,7 +314,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	setRefreshCookie(w, r, rawRefresh, expiresAt)
+	setRefreshCookie(w, r, rawRefresh, expiresAt, resp.SessionMode)
 	httpjson.WriteJSON(w, http.StatusOK, resp)
 }
 
@@ -268,7 +368,21 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 	}
 	resp.AccessToken = accessToken
 
-	setRefreshCookie(w, r, newRaw, newExp)
+	cookieExp := newExp
+	if resp.SessionMode == "device_remember" {
+		cookieExp = time.Now().UTC().Add(rememberSessionTTL)
+		_ = db.WithTenantTx(r.Context(), h.pool, tenantID, func(tx pgx.Tx) error {
+			_, updErr := tx.Exec(r.Context(), `UPDATE refresh_tokens SET expires_at = $1 WHERE token_hash = $2`, cookieExp, newHash)
+			return updErr
+		})
+	} else if resp.SessionMode == "strict_duration" {
+		strictExp := time.Now().UTC().Add(time.Duration(resp.SessionMaxMinutes) * time.Minute)
+		if strictExp.Before(cookieExp) {
+			cookieExp = strictExp
+		}
+	}
+
+	setRefreshCookie(w, r, newRaw, cookieExp, resp.SessionMode)
 	httpjson.WriteJSON(w, http.StatusOK, resp)
 }
 
@@ -314,6 +428,14 @@ func (h *Handler) buildAndPersistSession(ctx context.Context, tenantID, userID u
 	err = db.WithTenantTx(ctx, h.pool, tenantID, func(tx pgx.Tx) error {
 		if err := querySessionTx(ctx, tx, tenantID, userID, &resp); err != nil {
 			return err
+		}
+		switch resp.SessionMode {
+		case "device_remember":
+			expiresAt = time.Now().UTC().Add(rememberSessionTTL)
+		case "strict_duration":
+			expiresAt = time.Now().UTC().Add(time.Duration(resp.SessionMaxMinutes) * time.Minute)
+		default:
+			expiresAt = time.Now().UTC().Add(24 * time.Hour)
 		}
 		tokID := uuid.Must(uuid.NewV7())
 		_, execErr := tx.Exec(ctx, `
@@ -387,6 +509,7 @@ func querySessionTx(ctx context.Context, tx pgx.Tx, tenantID, userID uuid.UUID, 
 		return err
 	}
 	out.Preferences = prefs
+	out.SessionMode, out.SessionMaxMinutes, out.IdleTimeoutMinutes = preferences.LoadSessionPolicyForUser(ctx, tx, userID)
 	return nil
 }
 
@@ -394,16 +517,20 @@ func isSecureRequest(r *http.Request) bool {
 	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
 
-func setRefreshCookie(w http.ResponseWriter, r *http.Request, raw string, expires time.Time) {
-	http.SetCookie(w, &http.Cookie{
+func setRefreshCookie(w http.ResponseWriter, r *http.Request, raw string, expires time.Time, sessionMode string) {
+	c := &http.Cookie{
 		Name:     "sv_refresh",
 		Value:    raw,
 		Path:     "/",
-		Expires:  expires,
 		HttpOnly: true,
 		Secure:   isSecureRequest(r),
 		SameSite: http.SameSiteLaxMode,
-	})
+	}
+	// Browser-tab session mode omits Expires so cookie clears when browser closes.
+	if sessionMode != "tab_session" {
+		c.Expires = expires
+	}
+	http.SetCookie(w, c)
 }
 
 func clearRefreshCookie(w http.ResponseWriter, r *http.Request) {

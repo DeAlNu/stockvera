@@ -12,8 +12,9 @@ body {
   font-family: var(--sv-font-sans);
   background-color: var(--sv-canvas);
   background-image:
-    radial-gradient(circle at 12% 0%, var(--sv-ambient-a), transparent 42%),
-    radial-gradient(circle at 88% 4%, var(--sv-ambient-b), transparent 38%);
+    radial-gradient(circle at 10% 4%, var(--sv-ambient-a), transparent 46%),
+    radial-gradient(circle at 88% 8%, var(--sv-ambient-b), transparent 44%),
+    radial-gradient(circle at 52% 92%, var(--sv-ambient-c, var(--sv-ambient-a)), transparent 48%);
   background-attachment: fixed;
   color: var(--sv-text-primary);
   line-height: 1.45;
@@ -677,4 +678,557 @@ button:disabled, input:disabled {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+/* v1.7 Polish: Smooth Sliding Nav, 3-State Icons, Pop-Out Hover, Cursor Tooltips, Winter Snow & Glass Studio */
+.sv-rail-scroll {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: calc(100vh - 70px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+
+.sv-rail-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.sv-rail-indicator {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  border-radius: var(--sv-radius-btn);
+  background: var(--sv-accent);
+  box-shadow: 0 6px 16px rgba(29, 78, 216, 0.28);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), height 220ms ease;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.sv-floating-rail {
+  overflow: hidden;
+}
+
+.sv-rail-link {
+  position: relative;
+  z-index: 1;
+  transition: color 180ms ease, background-color 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sv-rail-link:hover:not(.is-active) {
+  background: var(--sv-subtle);
+  transform: translateY(-1px);
+}
+
+.sv-rail-link.is-active {
+  background: transparent;
+  color: #FFFFFF;
+}
+
+.sv-nav-icon {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sv-rail-link:hover .sv-nav-icon,
+.sv-pill-link:hover .sv-nav-icon,
+.sv-compact-link:hover .sv-nav-icon {
+  transform: translateY(-1.5px) scale(1.1);
+}
+
+.sv-rail-link:hover .sv-nav-icon-gear,
+.sv-pill-link:hover .sv-nav-icon-gear {
+  transform: rotate(35deg) scale(1.08);
+}
+
+.sv-rail-link:hover .sv-nav-icon-truck,
+.sv-pill-link:hover .sv-nav-icon-truck {
+  transform: translateX(2px) scale(1.08);
+}
+
+.sv-capsule-main-row {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sv-top-nav {
+  position: relative;
+  align-items: center;
+}
+
+.sv-pill-indicator {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: var(--sv-radius-btn);
+  background: var(--sv-accent);
+  box-shadow: 0 4px 12px rgba(29, 78, 216, 0.25);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.sv-pill-link {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  transition: color 180ms ease, background-color 180ms ease;
+}
+
+.sv-pill-link.is-active {
+  background: transparent;
+  color: #FFFFFF;
+}
+
+.sv-more-wrap {
+  position: relative;
+  z-index: 5;
+}
+
+.sv-more-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 200px;
+  padding: 6px;
+  border-radius: var(--sv-radius-card);
+  background: var(--sv-glass-strong, var(--sv-surface));
+  backdrop-filter: var(--sv-glass-blur);
+  border: 1px solid var(--sv-border-strong);
+  box-shadow: var(--sv-shadow-float, var(--sv-shadow-card));
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  z-index: 90;
+}
+
+.sv-cmd-btn {
+  min-height: 36px;
+  padding: 6px 11px;
+  font-size: 12px;
+}
+
+@keyframes svPageEnter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.sv-page-transition {
+  animation: svPageEnter 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Sticky Navbar Transform & Burger Drawer for Narrow Viewports */
+.sv-compact-transform-strip {
+  width: 100%;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--sv-border);
+  scrollbar-width: none;
+}
+
+.sv-compact-transform-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.sv-compact-link {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: var(--sv-radius-btn);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sv-text-muted);
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.sv-compact-link.is-active {
+  background: var(--sv-accent);
+  color: #FFFFFF;
+}
+
+.sv-burger-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--sv-radius-btn);
+  border: 1px solid var(--sv-border-strong);
+  background: var(--sv-surface);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0;
+}
+
+.sv-burger-btn span {
+  width: 18px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--sv-text-primary);
+  transition: transform 200ms ease, opacity 160ms ease;
+}
+
+.sv-burger-btn.is-open span:nth-child(1) {
+  transform: translateY(7px) rotate(45deg);
+}
+.sv-burger-btn.is-open span:nth-child(2) {
+  opacity: 0;
+}
+.sv-burger-btn.is-open span:nth-child(3) {
+  transform: translateY(-7px) rotate(-45deg);
+}
+
+.sv-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(4px);
+  display: flex;
+}
+
+.sv-drawer-panel {
+  width: min(290px, 84vw);
+  height: 100%;
+  background: var(--sv-glass-strong, var(--sv-surface));
+  backdrop-filter: var(--sv-glass-blur);
+  border-right: 1px solid var(--sv-border-strong);
+  box-shadow: var(--sv-shadow-modal);
+  padding: 18px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sv-drawer-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: var(--sv-radius-btn);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--sv-text-primary);
+}
+
+.sv-drawer-link.is-active {
+  background: var(--sv-accent);
+  color: #FFFFFF;
+}
+
+@media (max-width: 960px) {
+  .sv-floating-rail {
+    display: none !important;
+  }
+  .sv-cmd-label {
+    display: none;
+  }
+}
+
+/* Winter Frost Snowfall & Rail Bottom Snowdrift */
+.sv-winter-snow-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 65;
+}
+
+.sv-winter-snowdrift {
+  margin: 4px -8px -12px;
+  line-height: 0;
+  pointer-events: none;
+  border-radius: 0 0 var(--sv-radius-outer) var(--sv-radius-outer);
+  overflow: hidden;
+}
+
+/* Global Tactile Pop-Out Cards, Bars, Table Rows & Cursor-Following Tooltip */
+.sv-pop-card {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.sv-pop-card:hover {
+  transform: translateY(-3px) scale(1.012);
+  box-shadow: var(--sv-shadow-float, var(--sv-shadow-card));
+  border-color: var(--sv-accent);
+}
+
+.sv-pop-bar-row {
+  padding: 5px 7px;
+  margin: -5px -7px;
+  border-radius: var(--sv-radius-btn);
+  transition: transform 160ms ease, background-color 160ms ease;
+}
+
+.sv-pop-bar-row:hover {
+  background: var(--sv-subtle);
+  transform: translateX(3px) scale(1.008);
+}
+
+.sv-svg-bar {
+  transition: opacity 150ms ease, filter 150ms ease, transform 160ms ease;
+  transform-box: fill-box;
+  transform-origin: bottom center;
+}
+
+.sv-svg-bar-group.is-hot .sv-svg-bar,
+.sv-svg-bar-group:hover .sv-svg-bar {
+  transform: scaleY(1.045) scaleX(1.06);
+  filter: drop-shadow(0 4px 8px rgba(29, 78, 216, 0.3));
+}
+
+.sv-table tbody tr {
+  transition: transform 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.sv-table tbody tr:hover {
+  position: relative;
+  z-index: 2;
+  background: var(--sv-accent-tint);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.1), inset 3px 0 0 var(--sv-accent);
+  transform: translateY(-1px);
+}
+
+.sv-floating-tooltip {
+  position: fixed;
+  z-index: 10000;
+  min-width: 190px;
+  max-width: 270px;
+  padding: 10px 13px;
+  border-radius: var(--sv-radius-btn);
+  border: 1px solid var(--sv-border-strong);
+  background: var(--sv-glass-strong, var(--sv-surface));
+  backdrop-filter: var(--sv-glass-blur);
+  -webkit-backdrop-filter: var(--sv-glass-blur);
+  box-shadow: var(--sv-shadow-float, var(--sv-shadow-card));
+  pointer-events: none;
+  font-size: 12px;
+  color: var(--sv-text-primary);
+}
+
+.sv-aligned-field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+/* Frosted Glass Template Gallery (12 Presets) & Advanced Sliders */
+.sv-glass-template-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 12px;
+}
+
+.sv-glass-card {
+  text-align: left;
+  padding: 10px;
+  border-radius: var(--sv-radius-card);
+  border: 1.5px solid var(--sv-border);
+  background: var(--sv-surface);
+  color: var(--sv-text-primary);
+  font-family: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sv-glass-card.is-active {
+  border-color: var(--sv-accent);
+  background: var(--sv-accent-tint);
+}
+
+.sv-glass-swatch {
+  position: relative;
+  height: 62px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #2563EB 0%, #0EA5E9 52%, #059669 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+}
+
+.sv-glass-orb {
+  position: absolute;
+  border-radius: 999px;
+}
+
+.sv-glass-orb.a {
+  width: 38px;
+  height: 38px;
+  background: #F59E0B;
+  top: -8px;
+  left: -6px;
+}
+
+.sv-glass-orb.b {
+  width: 44px;
+  height: 44px;
+  background: #EC4899;
+  bottom: -14px;
+  right: -8px;
+}
+
+.sv-glass-pane {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sv-adv-glass-box {
+  padding: 16px;
+  border-radius: var(--sv-radius-card);
+  border: 1px dashed var(--sv-border-strong);
+  background: var(--sv-subtle);
+}
+
+/* Animated Miniature POS Layout Simulations */
+.sv-pos-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.sv-pos-sim {
+  width: 100%;
+  height: 104px;
+  border-radius: 12px;
+  border: 1px solid var(--sv-border);
+  background: var(--sv-canvas);
+  padding: 7px;
+  display: flex;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.sv-pos-sim-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.sv-pos-sim-cart {
+  width: 30%;
+  border-radius: 8px;
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sv-sim-cart-bar { height: 7px; border-radius: 4px; background: var(--sv-subtle); }
+.sv-sim-cart-item { height: 6px; width: 92%; border-radius: 4px; background: var(--sv-border); }
+.sv-sim-pay-btn { margin-top: auto; height: 14px; border-radius: 5px; background: var(--sv-accent); }
+
+.sv-sim-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; height: 100%; }
+.sv-sim-card { border-radius: 6px; background: var(--sv-surface); border: 1px solid var(--sv-border); padding: 4px; display: flex; flex-direction: column; gap: 3px; }
+.sv-sim-thumb { flex: 1; border-radius: 4px; background: var(--sv-accent-tint); }
+.sv-sim-line { height: 4px; border-radius: 3px; background: var(--sv-border-strong); opacity: 0.45; }
+.sv-sim-price { height: 4px; width: 65%; border-radius: 3px; background: var(--sv-accent); }
+
+.sv-sim-list { display: flex; flex-direction: column; gap: 4px; }
+.sv-sim-row { height: 14px; border-radius: 5px; background: var(--sv-surface); border: 1px solid var(--sv-border); padding: 0 5px; display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.sv-sim-dot { width: 7px; height: 7px; border-radius: 2px; background: var(--sv-emerald); flex-shrink: 0; }
+
+.sv-sim-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; height: 100%; }
+.sv-sim-tile { border-radius: 8px; background: var(--sv-surface); border: 1px solid var(--sv-border); padding: 8px; display: flex; flex-direction: column; justify-content: center; gap: 5px; }
+
+.sv-sim-table { display: flex; flex-direction: column; gap: 3px; }
+.sv-sim-thead { height: 8px; border-radius: 3px; background: var(--sv-border-strong); opacity: 0.35; }
+.sv-sim-trow { height: 11px; border-radius: 3px; background: var(--sv-surface); padding: 0 4px; display: flex; align-items: center; justify-content: space-between; gap: 3px; }
+.sv-sim-cell { height: 3px; border-radius: 2px; background: var(--sv-border-strong); opacity: 0.4; }
+
+@keyframes svSimTap {
+  0%, 70%, 100% { border-color: var(--sv-border); background: var(--sv-surface); }
+  25%, 45% { border-color: var(--sv-accent); background: var(--sv-accent-tint); }
+}
+
+.sv-sim-pulse-0 { animation: svSimTap 3.6s ease-in-out infinite 0s; }
+.sv-sim-pulse-1 { animation: svSimTap 3.6s ease-in-out infinite 1.2s; }
+.sv-sim-pulse-2 { animation: svSimTap 3.6s ease-in-out infinite 2.4s; }
+.sv-sim-pulse-3 { animation: svSimTap 3.6s ease-in-out infinite 0.6s; }
+
+/* Spotlight Tour & Safe Practice Sandbox */
+.sv-spotlight-root {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  pointer-events: auto;
+}
+
+.sv-spotlight-ring {
+  position: fixed;
+  border-radius: 18px;
+  border: 3px solid var(--sv-accent);
+  box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.56), 0 0 24px rgba(59, 130, 246, 0.55);
+  pointer-events: none;
+  transition: all 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 161;
+}
+
+.sv-spotlight-card {
+  position: fixed;
+  z-index: 165;
+  max-width: 440px;
+}
+
+.sv-practice-bar {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(860px, calc(100vw - 24px));
+  z-index: 170;
+  padding: 12px 16px;
+  border-radius: var(--sv-radius-card);
+  border: 2px solid var(--sv-amber-border);
+  background: var(--sv-glass-strong, var(--sv-surface));
+  backdrop-filter: var(--sv-glass-blur);
+  box-shadow: var(--sv-shadow-modal);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.sv-practice-toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 180;
+  padding: 12px 18px;
+  border-radius: var(--sv-radius-btn);
+  border: 1.5px solid var(--sv-emerald);
+  background: var(--sv-emerald-bg);
+  color: var(--sv-emerald-text);
+  font-weight: 700;
+  box-shadow: var(--sv-shadow-float);
 }

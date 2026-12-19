@@ -1,6 +1,7 @@
 package preferences
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"regexp"
@@ -8,14 +9,26 @@ import (
 	"strings"
 )
 
+// GlassCustomConfig defines bounded parameters when glass_intensity is "custom" or seasonal overrides apply.
+type GlassCustomConfig struct {
+	Opacity     float64 `json:"opacity"`
+	BlurPX      int     `json:"blur_px"`
+	Saturation  int     `json:"saturation"`
+	BorderAlpha float64 `json:"border_alpha"`
+	Ambient     float64 `json:"ambient"`
+	SnowEnabled bool    `json:"snow_enabled"`
+}
+
 // Appearance represents a user's guardrailed Spatial Glass settings.
 type Appearance struct {
-	ThemePreset     string  `json:"theme_preset"`
-	GlassIntensity  string  `json:"glass_intensity"`
-	NavShell        string  `json:"nav_shell"`
-	PosViewMode     string  `json:"pos_view_mode"`
-	FontFamily      string  `json:"font_family"`
-	CustomAccentHex *string `json:"custom_accent_hex"`
+	ThemePreset       string          `json:"theme_preset"`
+	GlassIntensity    string          `json:"glass_intensity"`
+	NavShell          string          `json:"nav_shell"`
+	CompactNavMode    string          `json:"compact_nav_mode"`
+	PosViewMode       string          `json:"pos_view_mode"`
+	FontFamily        string          `json:"font_family"`
+	CustomAccentHex   *string         `json:"custom_accent_hex"`
+	GlassCustomConfig json.RawMessage `json:"glass_custom_config,omitempty"`
 }
 
 var (
@@ -28,14 +41,28 @@ var (
 		"winter":  "#FFFFFF",
 	}
 	validGlass = map[string]bool{
-		"subtle":    true,
-		"balanced":  true,
-		"deep":      true,
-		"solid_eco": true,
+		"crystal_clear":   true,
+		"frosted_mist":    true,
+		"arctic_ice":      true,
+		"balanced":        true,
+		"milky_porcelain": true,
+		"velvet_satin":    true,
+		"smoked_quartz":   true,
+		"liquid_prism":    true,
+		"deep":            true,
+		"subtle":          true,
+		"matte_paper":     true,
+		"solid_eco":       true,
+		"high_contrast":   true,
+		"custom":          true,
 	}
 	validShell = map[string]bool{
 		"floating_rail": true,
 		"top_pill":      true,
+	}
+	validCompactNav = map[string]bool{
+		"navbar_transform": true,
+		"burger":           true,
 	}
 	validPosView = map[string]bool{
 		"visual_grid":  true,
@@ -51,19 +78,34 @@ var (
 	}
 )
 
-// Default returns Stockvera's frozen Phase 0A default Spatial Glass settings.
+// Default returns Stockvera's frozen default Spatial Glass settings.
 func Default() Appearance {
 	return Appearance{
-		ThemePreset:     "pearl",
-		GlassIntensity:  "balanced",
-		NavShell:        "floating_rail",
-		PosViewMode:     "visual_grid",
-		FontFamily:      "geist",
-		CustomAccentHex: nil,
+		ThemePreset:       "pearl",
+		GlassIntensity:    "balanced",
+		NavShell:          "floating_rail",
+		CompactNavMode:    "navbar_transform",
+		PosViewMode:       "visual_grid",
+		FontFamily:        "geist",
+		CustomAccentHex:   nil,
+		GlassCustomConfig: json.RawMessage(`{}`),
 	}
 }
 
-// Validate enforces enum bounds and WCAG 2.x contrast guardrails for custom_accent_hex.
+func clampFloat(v, minV, maxV float64) float64 {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return minV
+	}
+	if v < minV {
+		return minV
+	}
+	if v > maxV {
+		return maxV
+	}
+	return v
+}
+
+// Validate enforces enum bounds, custom glass bounds, and WCAG 2.x contrast guardrails for custom_accent_hex.
 func Validate(a *Appearance) error {
 	surfaceHex, ok := validThemes[a.ThemePreset]
 	if !ok {
@@ -75,11 +117,52 @@ func Validate(a *Appearance) error {
 	if !validShell[a.NavShell] {
 		return fmt.Errorf("invalid nav_shell: %q", a.NavShell)
 	}
+	if a.CompactNavMode == "" {
+		a.CompactNavMode = "navbar_transform"
+	}
+	if !validCompactNav[a.CompactNavMode] {
+		return fmt.Errorf("invalid compact_nav_mode: %q", a.CompactNavMode)
+	}
 	if !validPosView[a.PosViewMode] {
 		return fmt.Errorf("invalid pos_view_mode: %q", a.PosViewMode)
 	}
 	if !validFonts[a.FontFamily] {
 		return fmt.Errorf("invalid font_family: %q", a.FontFamily)
+	}
+
+	if len(a.GlassCustomConfig) == 0 {
+		a.GlassCustomConfig = json.RawMessage(`{}`)
+	} else {
+		if !json.Valid(a.GlassCustomConfig) {
+			return fmt.Errorf("glass_custom_config must be valid JSON")
+		}
+		trimmed := strings.TrimSpace(string(a.GlassCustomConfig))
+		if trimmed != "{}" && trimmed != "null" {
+			var cfg GlassCustomConfig
+			if err := json.Unmarshal(a.GlassCustomConfig, &cfg); err != nil {
+				return fmt.Errorf("invalid glass_custom_config structure: %w", err)
+			}
+			cfg.Opacity = clampFloat(cfg.Opacity, 0.45, 1.0)
+			if cfg.BlurPX < 0 {
+				cfg.BlurPX = 0
+			} else if cfg.BlurPX > 36 {
+				cfg.BlurPX = 36
+			}
+			if cfg.Saturation < 100 {
+				cfg.Saturation = 100
+			} else if cfg.Saturation > 240 {
+				cfg.Saturation = 240
+			}
+			cfg.BorderAlpha = clampFloat(cfg.BorderAlpha, 0.1, 0.9)
+			cfg.Ambient = clampFloat(cfg.Ambient, 0.0, 2.0)
+			norm, err := json.Marshal(cfg)
+			if err != nil {
+				return err
+			}
+			a.GlassCustomConfig = norm
+		} else {
+			a.GlassCustomConfig = json.RawMessage(`{}`)
+		}
 	}
 
 	if a.CustomAccentHex == nil {

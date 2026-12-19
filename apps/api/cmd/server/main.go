@@ -71,8 +71,10 @@ func main() {
 		return p.UserID, p.TenantID, true
 	}
 
+	rateLimiter := middleware.NewRateLimiter(rdb)
 	tokenSvc := auth.NewTokenService(cfg.JWTSecret, cfg.AccessTokenTTL, cfg.RefreshTokenTTL)
 	authHandler := auth.NewHandler(pgPool, tokenSvc, extractPrincipal)
+	authHandler.SetRateLimiter(rateLimiter)
 	prefHandler := preferences.NewHandler(pgPool, extractPrincipal)
 	catalogHandler := catalog.NewHandler(pgPool, extractPrincipal)
 	ledgerSvc := inventory.NewLedgerService(pgPool)
@@ -103,6 +105,7 @@ func main() {
 	r.Use(middleware.SecurityHeaders)
 	r.Use(middleware.CORS(cfg.CORSAllowedOrigins))
 	r.Use(middleware.Locale)
+	r.Use(rateLimiter.LimitByIP("global", 180, time.Minute))
 
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "stockvera-api"})
@@ -138,9 +141,9 @@ func main() {
 		})
 	})
 
-	r.Post("/v1/auth/register", authHandler.Register)
-	r.Post("/v1/auth/login", authHandler.Login)
-	r.Post("/v1/auth/refresh", authHandler.Refresh)
+	r.With(rateLimiter.LimitByIP("register", 5, 15*time.Minute)).Post("/v1/auth/register", authHandler.Register)
+	r.With(rateLimiter.LimitByIP("login", 12, time.Minute)).Post("/v1/auth/login", authHandler.Login)
+	r.With(rateLimiter.LimitByIP("refresh", 30, time.Minute)).Post("/v1/auth/refresh", authHandler.Refresh)
 	r.Post("/v1/auth/logout", authHandler.Logout)
 
 	r.Route("/v1/public", func(pub chi.Router) {
@@ -212,7 +215,7 @@ func main() {
 			posr.Post("/sync/push", posHandler.SyncPush)
 			posr.Get("/orders", posHandler.ListOrders)
 			posr.Put("/supervisor-pin", posHandler.SetSupervisorPIN)
-			posr.Post("/orders/{id}/return", posHandler.ReturnOrder)
+			posr.With(rateLimiter.LimitByIP("pos-return", 10, time.Minute)).Post("/orders/{id}/return", posHandler.ReturnOrder)
 			posr.Post("/qris/create", posHandler.CreateQRISIntent)
 			posr.Post("/qris/{id}/simulate-paid", posHandler.SimulateQRISPaid)
 			posr.Get("/qris/{id}/events", posHandler.QRISStream)
