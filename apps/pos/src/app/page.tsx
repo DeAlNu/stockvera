@@ -174,8 +174,14 @@ export default function PosTerminalPage() {
         "rw",
         [db.products, db.uoms, db.barcodes, db.priceTiers, db.taxProfiles, db.registers, db.balances, db.meta],
         async () => {
-          if (pull.products.length > 0) await db.products.bulkPut(pull.products);
-          if (pull.uoms.length > 0) await db.uoms.bulkPut(pull.uoms);
+          if (pull.products.length > 0) {
+            await db.products.clear();
+            await db.products.bulkPut(pull.products);
+          }
+          if (pull.uoms.length > 0) {
+            await db.uoms.clear();
+            await db.uoms.bulkPut(pull.uoms);
+          }
           if (pull.barcodes.length > 0) {
             await db.barcodes.clear();
             await db.barcodes.bulkPut(pull.barcodes);
@@ -1094,7 +1100,22 @@ export default function PosTerminalPage() {
                   className={`pos-btn pos-btn-sm ${selectedCategory === cat ? "pos-btn-primary" : ""}`}
                   onClick={() => setSelectedCategory(cat)}
                 >
-                  {cat === "ALL" ? dict.pos.actions.allCategories : cat}
+                  {cat === "ALL"
+                    ? dict.pos.actions.allCategories
+                    : locale === "id"
+                    ? (
+                        {
+                          Staples: "Sembako & Pokok",
+                          Groceries: "Bahan Masak",
+                          Beverages: "Minuman",
+                          Dairy: "Susu & Olahan",
+                          Snacks: "Makanan Ringan",
+                          Household: "Rumah Tangga",
+                          "Personal Care": "Perawatan Diri",
+                          "Fresh & Bakery": "Segar & Roti",
+                        } as Record<string, string>
+                      )[cat] || cat
+                    : cat}
                 </button>
               ))}
             </div>

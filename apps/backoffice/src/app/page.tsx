@@ -395,10 +395,10 @@ export default function DashboardPage() {
               ) : null}
 
               {/* KPI Summary Strip */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 14 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(235px, 1fr))", gap: 14 }}>
                 <article className="sv-panel sv-pop-card">
                   <div className="sv-muted">{isID ? "Valuasi Persediaan (WAC)" : "Inventory Valuation (WAC)"}</div>
-                  <div className="numeric-cell" style={{ fontSize: 26, fontWeight: 800, color: "var(--sv-price-accent)", marginTop: 6 }}>
+                  <div className="numeric-cell" style={{ fontSize: "clamp(19px, 1.8vw, 24px)", fontWeight: 800, color: "var(--sv-price-accent)", marginTop: 6, overflowWrap: "anywhere" }}>
                     {fmtMoney(summary.kpis.total_valuation, currency)}
                   </div>
                   <div className="sv-muted numeric-cell" style={{ marginTop: 4 }}>
@@ -407,7 +407,7 @@ export default function DashboardPage() {
                 </article>
                 <article className="sv-panel sv-pop-card">
                   <div className="sv-muted">{isID ? `Omzet Kotor (${summary.days}h)` : `Gross Revenue (${summary.days}d)`}</div>
-                  <div className="numeric-cell" style={{ fontSize: 26, fontWeight: 800, marginTop: 6 }}>
+                  <div className="numeric-cell" style={{ fontSize: "clamp(19px, 1.8vw, 24px)", fontWeight: 800, marginTop: 6, overflowWrap: "anywhere" }}>
                     {fmtMoney(summary.kpis.revenue_period, currency)}
                   </div>
                   <div className="sv-muted numeric-cell" style={{ marginTop: 4 }}>
@@ -416,7 +416,7 @@ export default function DashboardPage() {
                 </article>
                 <article className="sv-panel sv-pop-card">
                   <div className="sv-muted">{isID ? `Laba Kotor (${summary.days}h)` : `Gross Profit (${summary.days}d)`}</div>
-                  <div className="numeric-cell" style={{ fontSize: 26, fontWeight: 800, color: "var(--sv-emerald-text)", marginTop: 6 }}>
+                  <div className="numeric-cell" style={{ fontSize: "clamp(19px, 1.8vw, 24px)", fontWeight: 800, color: "var(--sv-emerald-text)", marginTop: 6, overflowWrap: "anywhere" }}>
                     {fmtMoney(summary.kpis.gross_profit_period, currency)}
                   </div>
                   <div className="sv-muted numeric-cell" style={{ marginTop: 4 }}>

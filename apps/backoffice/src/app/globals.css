@@ -543,6 +543,14 @@ button:disabled, input:disabled {
   gap: 3px;
 }
 
+.sv-select-portal {
+  position: fixed;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  left: auto;
+}
+
 .sv-select-option {
   width: 100%;
   padding: 8px 10px;

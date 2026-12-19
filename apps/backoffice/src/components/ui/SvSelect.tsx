@@ -197,9 +197,10 @@ export function SvSelect({
               id={listboxId}
               style={{
                 position: "fixed",
-                top: menuPos.top !== undefined ? `${menuPos.top}px` : undefined,
-                bottom: menuPos.bottom !== undefined ? `${menuPos.bottom}px` : undefined,
+                top: menuPos.top !== undefined ? `${menuPos.top}px` : "auto",
+                bottom: menuPos.bottom !== undefined ? `${menuPos.bottom}px` : "auto",
                 left: `${menuPos.left}px`,
+                right: "auto",
                 width: `${menuPos.width}px`,
                 maxHeight: `${menuPos.maxH}px`,
                 zIndex: 9999,
