@@ -64,7 +64,7 @@ func TestDemoSeederIdempotencyAndFullLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("seed workspace simulation: %v", err)
 	}
-	if res.AlreadySeeded || res.ProductsCreated != 8 || res.StaffCreated != 3 || res.BatchesCreated != 5 || res.OrdersSeeded != 6 || res.ChannelsSynced != 2 {
+	if res.AlreadySeeded || res.LocationsTotal != 7 || res.ProductsCreated != 40 || res.StaffCreated != 6 || res.BatchesCreated != 14 || res.OrdersSeeded != 48 || res.ChannelsSynced != 3 {
 		t.Fatalf("unexpected seed result: %+v", res)
 	}
 
