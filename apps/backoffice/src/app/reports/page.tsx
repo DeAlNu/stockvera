@@ -4,6 +4,7 @@ import Link from "next/link";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useAppearance } from "@/components/AppearanceProvider";
+import { SvDatePicker } from "@/components/ui/SvDatePicker";
 import { SvSkeletonCards, SvSkeletonTable, SvTopProgress } from "@/components/ui/SvLoading";
 import { SvSearchBar } from "@/components/ui/SvSearchBar";
 import { SvSelect } from "@/components/ui/SvSelect";
@@ -209,21 +210,21 @@ export default function ReportsPage() {
               <p className="sv-muted" style={{ marginTop: 6, marginBottom: 0 }}>{dict.reports.subtitle}</p>
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              <input
-                type="date"
-                aria-label="From date"
-                className="sv-input sv-mono"
-                style={{ width: 150 }}
+              <SvDatePicker
+                id="report-from-date"
+                ariaLabel={isID ? "Dari tanggal" : "From date"}
+                locale={locale}
                 value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
+                onChange={setFromDate}
+                style={{ width: 168 }}
               />
-              <input
-                type="date"
-                aria-label="To date"
-                className="sv-input sv-mono"
-                style={{ width: 150 }}
+              <SvDatePicker
+                id="report-to-date"
+                ariaLabel={isID ? "Sampai tanggal" : "To date"}
+                locale={locale}
                 value={toDate}
-                onChange={(e) => setToDate(e.target.value)}
+                onChange={setToDate}
+                style={{ width: 168 }}
               />
               <button type="button" className="sv-btn sv-btn-outline" id="btn-apply-report-dates" onClick={() => void loadReports()} disabled={fetching}>
                 {dict.reports.applyFilter}

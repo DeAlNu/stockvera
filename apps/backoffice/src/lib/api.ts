@@ -1204,6 +1204,143 @@ export async function archiveAuditNow(
   return apiRequest("/v1/audit/archive-now", { method: "POST", body: JSON.stringify({ older_than_days: olderThanDays }) }, token, locale);
 }
 
+// Real-Time Deep Analytics & Conflict-Free Pulse
+export interface AnalyticsPulse {
+  ledger_count: number;
+  orders_count: number;
+  latest_ts: string;
+  snapshot_hash: string;
+  server_time: string;
+}
+
+export interface AnalyticsSummary {
+  gross_revenue: string;
+  net_revenue: string;
+  total_cogs: string;
+  gross_profit: string;
+  gross_margin_pct: string;
+  avg_order_value: string;
+  orders_count: number;
+  units_sold: string;
+  total_valuation: string;
+  active_skus: number;
+  in_transit_count: number;
+  critical_expiry_count: number;
+  low_stock_count: number;
+  out_of_stock_count: number;
+  open_pos_count: number;
+}
+
+export interface AnalyticsSeriesPoint {
+  period: string;
+  revenue: string;
+  cogs: string;
+  profit: string;
+  orders: number;
+  units: string;
+}
+
+export interface BranchMetric {
+  location_id: string;
+  location_code: string;
+  location_name: string;
+  revenue: string;
+  profit: string;
+  orders: number;
+  avg_order_value: string;
+  valuation: string;
+}
+
+export interface PaymentMetric {
+  method: string;
+  amount: string;
+  orders: number;
+  share_pct: string;
+}
+
+export interface CategoryMetric {
+  category: string;
+  valuation: string;
+  revenue: string;
+  profit: string;
+  units_sold: string;
+  sku_count: number;
+}
+
+export interface StockHealthFunnel {
+  healthy: number;
+  low_stock: number;
+  out_of_stock: number;
+  critical_fefo: number;
+  near_fefo: number;
+  in_transit: number;
+}
+
+export interface HourlyMetric {
+  hour: number;
+  orders: number;
+  revenue: string;
+}
+
+export interface TopSKUMetric {
+  sku: string;
+  name: string;
+  category: string;
+  units_sold: string;
+  revenue: string;
+  profit: string;
+  margin_pct: string;
+  stock_on_hand: string;
+}
+
+export interface LiveEventItem {
+  occurred_at: string;
+  tx_type: string;
+  location_code: string;
+  sku: string;
+  product_name: string;
+  qty_delta: string;
+  ref_number: string;
+}
+
+export interface DeepAnalyticsReport {
+  server_time: string;
+  snapshot_hash: string;
+  financial_visible: boolean;
+  from_date: string;
+  to_date: string;
+  granularity: string;
+  summary: AnalyticsSummary;
+  time_series: AnalyticsSeriesPoint[];
+  branch_comparison: BranchMetric[];
+  payment_breakdown: PaymentMetric[];
+  category_performance: CategoryMetric[];
+  stock_health_funnel: StockHealthFunnel;
+  hourly_heatmap: HourlyMetric[];
+  top_skus: TopSKUMetric[];
+  recent_events: LiveEventItem[];
+}
+
+export async function getAnalyticsPulse(token: string, locale: string, signal?: AbortSignal): Promise<AnalyticsPulse> {
+  return apiRequest("/v1/analytics/pulse", { method: "GET", signal }, token, locale);
+}
+
+export async function getDeepAnalytics(
+  token: string,
+  params: { from: string; to: string; location_id?: string; category?: string; payment_method?: string; granularity?: "day" | "week" },
+  locale: string,
+  signal?: AbortSignal
+): Promise<DeepAnalyticsReport> {
+  const qs = new URLSearchParams();
+  if (params.from) qs.set("from", params.from);
+  if (params.to) qs.set("to", params.to);
+  if (params.location_id) qs.set("location_id", params.location_id);
+  if (params.category) qs.set("category", params.category);
+  if (params.payment_method) qs.set("payment_method", params.payment_method);
+  if (params.granularity) qs.set("granularity", params.granularity);
+  return apiRequest(`/v1/analytics/deep?${qs.toString()}`, { method: "GET", signal }, token, locale);
+}
+
 
 
 

@@ -14,13 +14,21 @@ import (
 // PrincipalExtractor decouples finance handlers from middleware cycles.
 type PrincipalExtractor func(ctx context.Context) (userID uuid.UUID, tenantID uuid.UUID, ok bool)
 
+// RoleExtractor resolves the caller's RBAC role for response field scoping.
+type RoleExtractor func(ctx context.Context) string
+
 type Handler struct {
 	svc              *Service
 	extractPrincipal PrincipalExtractor
+	extractRole      RoleExtractor
 }
 
 func NewHandler(svc *Service, extractPrincipal PrincipalExtractor) *Handler {
 	return &Handler{svc: svc, extractPrincipal: extractPrincipal}
+}
+
+func (h *Handler) SetRoleExtractor(fn RoleExtractor) {
+	h.extractRole = fn
 }
 
 func parseDateRange(r *http.Request) (time.Time, time.Time) {
@@ -111,4 +119,51 @@ func (h *Handler) GetDashboardSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, sum)
+}
+
+func (h *Handler) GetAnalyticsPulse(w http.ResponseWriter, r *http.Request) {
+	_, tenantID, ok := h.extractPrincipal(r.Context())
+	if !ok {
+		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required", "Autentikasi diperlukan", "Missing session.", "Sesi tidak ditemukan.")
+		return
+	}
+	pulse, err := h.svc.GetAnalyticsPulse(r.Context(), tenantID)
+	if err != nil {
+		httpjson.WriteProblem(w, r, http.StatusInternalServerError, "ANALYTICS_PULSE_FAILED", "Failed to read analytics pulse", "Gagal membaca status live analitik", err.Error(), err.Error())
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, pulse)
+}
+
+func (h *Handler) GetDeepAnalytics(w http.ResponseWriter, r *http.Request) {
+	_, tenantID, ok := h.extractPrincipal(r.Context())
+	if !ok {
+		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required", "Autentikasi diperlukan", "Missing session.", "Sesi tidak ditemukan.")
+		return
+	}
+	role := "OWNER"
+	if h.extractRole != nil {
+		if resolved := h.extractRole(r.Context()); resolved != "" {
+			role = resolved
+		}
+	}
+	from, to := parseDateRange(r)
+	filter := DeepAnalyticsFilter{
+		From:          from,
+		To:            to,
+		Category:      r.URL.Query().Get("category"),
+		PaymentMethod: r.URL.Query().Get("payment_method"),
+		Granularity:   r.URL.Query().Get("granularity"),
+	}
+	if rawLoc := r.URL.Query().Get("location_id"); rawLoc != "" {
+		if parsed, err := uuid.Parse(rawLoc); err == nil {
+			filter.LocationID = &parsed
+		}
+	}
+	rep, err := h.svc.GetDeepAnalytics(r.Context(), tenantID, role, filter)
+	if err != nil {
+		httpjson.WriteProblem(w, r, http.StatusInternalServerError, "DEEP_ANALYTICS_FAILED", "Failed to compute deep analytics", "Gagal menyusun analitik mendalam", err.Error(), err.Error())
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, rep)
 }

@@ -5,6 +5,7 @@ import React, { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useAppearance } from "@/components/AppearanceProvider";
 import { SettingsTabs } from "@/components/SettingsTabs";
+import { SvConfirmModal, type ConfirmDiffItem } from "@/components/ui/SvConfirmModal";
 import { SvSelect } from "@/components/ui/SvSelect";
 import { updateWorkspaceSettings, type WorkspaceSettings } from "@/lib/api";
 
@@ -19,6 +20,7 @@ export default function SettingsHubPage() {
   const [sessionMaxMin, setSessionMaxMin] = useState<number>(uxPrefs.session_max_minutes || 480);
   const [idleTimeoutMin, setIdleTimeoutMin] = useState<number>(uxPrefs.idle_timeout_minutes ?? 0);
   const [saving, setSaving] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -32,8 +34,56 @@ export default function SettingsHubPage() {
     setIdleTimeoutMin(uxPrefs.idle_timeout_minutes ?? 0);
   }, [uxPrefs.session_mode, uxPrefs.session_max_minutes, uxPrefs.idle_timeout_minutes]);
 
-  async function handleSave(e: React.FormEvent) {
+  const pendingChanges: ConfirmDiffItem[] = [];
+  if (draft.default_forms_expanded !== workspaceSettings.default_forms_expanded) {
+    pendingChanges.push({
+      label: isID ? "Tampilan Default Form" : "Default Forms",
+      before: workspaceSettings.default_forms_expanded ? (isID ? "Terbuka" : "Expanded") : (isID ? "Terlipat" : "Collapsed"),
+      after: draft.default_forms_expanded ? (isID ? "Terbuka" : "Expanded") : (isID ? "Terlipat" : "Collapsed"),
+    });
+  }
+  if (draft.search_debounce_ms !== workspaceSettings.search_debounce_ms) {
+    pendingChanges.push({ label: isID ? "Jeda Pencarian" : "Search Debounce", before: `${workspaceSettings.search_debounce_ms} ms`, after: `${draft.search_debounce_ms} ms` });
+  }
+  if (draft.default_page_size !== workspaceSettings.default_page_size) {
+    pendingChanges.push({ label: isID ? "Baris per Halaman" : "Rows Per Page", before: String(workspaceSettings.default_page_size), after: String(draft.default_page_size) });
+  }
+  if (draft.low_stock_warn_pct !== workspaceSettings.low_stock_warn_pct) {
+    pendingChanges.push({ label: isID ? "Ambang Reorder (%)" : "Reorder (%)", before: `${workspaceSettings.low_stock_warn_pct}%`, after: `${draft.low_stock_warn_pct}%` });
+  }
+  if (draft.expiry_critical_days !== workspaceSettings.expiry_critical_days) {
+    pendingChanges.push({ label: isID ? "Kritis FEFO (Hari)" : "FEFO Critical", before: `${workspaceSettings.expiry_critical_days}d`, after: `${draft.expiry_critical_days}d` });
+  }
+  if (draft.expiry_warn_days !== workspaceSettings.expiry_warn_days) {
+    pendingChanges.push({ label: isID ? "Peringatan FEFO (Hari)" : "FEFO Warning", before: `${workspaceSettings.expiry_warn_days}d`, after: `${draft.expiry_warn_days}d` });
+  }
+  if (sessionMode !== (uxPrefs.session_mode || "device_remember")) {
+    pendingChanges.push({ label: isID ? "Mode Sesi Login" : "Session Mode", before: uxPrefs.session_mode || "device_remember", after: sessionMode });
+  }
+  if (idleTimeoutMin !== (uxPrefs.idle_timeout_minutes ?? 0)) {
+    pendingChanges.push({ label: isID ? "Auto-Logout Idle" : "Idle Auto-Logout", before: `${uxPrefs.idle_timeout_minutes ?? 0}m`, after: `${idleTimeoutMin}m` });
+  }
+  if (draft.audit_auto_archive_enabled !== workspaceSettings.audit_auto_archive_enabled) {
+    pendingChanges.push({
+      label: isID ? "Arsip Otomatis Log" : "Auto-Archival",
+      before: workspaceSettings.audit_auto_archive_enabled ? "ON" : "OFF",
+      after: draft.audit_auto_archive_enabled ? "ON" : "OFF",
+    });
+  }
+  if (draft.audit_archive_interval_days !== workspaceSettings.audit_archive_interval_days) {
+    pendingChanges.push({ label: isID ? "Interval Arsip" : "Archive Interval", before: `${workspaceSettings.audit_archive_interval_days}d`, after: `${draft.audit_archive_interval_days}d` });
+  }
+  if (draft.audit_retention_days !== workspaceSettings.audit_retention_days) {
+    pendingChanges.push({ label: isID ? "Retensi Arsip" : "Archive Retention", before: `${workspaceSettings.audit_retention_days}d`, after: `${draft.audit_retention_days}d` });
+  }
+
+  function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if (!token) return;
+    setConfirmOpen(true);
+  }
+
+  async function commitSave() {
     if (!token) return;
     setSaving(true);
     setStatusMsg(null);
@@ -46,13 +96,15 @@ export default function SettingsHubPage() {
         idle_timeout_minutes: idleTimeoutMin,
       });
       if (canEdit) {
-        const saved = await updateWorkspaceSettings(token, draft, locale);
+        const saved = await updateWorkspaceSettings(token, { ...draft, show_billing_nav: false }, locale);
         setWorkspaceSettingsLocal(saved);
         setDraft(saved);
       }
+      setConfirmOpen(false);
       setStatusMsg(isID ? "Pengaturan workspace & kebijakan sesi Anda berhasil disimpan." : "Workspace settings & session policy saved.");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to save workspace settings");
+      setConfirmOpen(false);
     } finally {
       setSaving(false);
     }
@@ -162,7 +214,7 @@ export default function SettingsHubPage() {
 
               <section className="sv-panel" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
                 <h2 style={{ fontSize: 17, fontWeight: 800 }}>
-                  {isID ? "Sinyal Stok, Kedaluwarsa FEFO & Modul Billing" : "Stock Health Thresholds & Navigation"}
+                  {isID ? "Sinyal Stok & Kedaluwarsa FEFO" : "Stock Health & FEFO Thresholds"}
                 </h2>
 
                 <div className="sv-aligned-field-row">
@@ -206,28 +258,11 @@ export default function SettingsHubPage() {
                     />
                   </div>
                 </div>
-
-                <div className="sv-field">
-                  <label htmlFor="cfg-show-billing">
-                    {isID ? "Tampilkan Menu Paket & Billing di Navigasi Utama" : "Show Billing & Subscription Menu in Navigation"}
-                  </label>
-                  <SvSelect
-                    id="cfg-show-billing"
-                    value={draft.show_billing_nav ? "show" : "hide"}
-                    disabled={!canEdit}
-                    onChange={(v) => setDraft((d) => ({ ...d, show_billing_nav: v === "show" }))}
-                    options={[
-                      {
-                        value: "hide",
-                        label: isID ? "Sembunyikan (Fokus Operasional Inti)" : "Hidden (Focus on Core Operations)",
-                      },
-                      {
-                        value: "show",
-                        label: isID ? "Tampilkan di Rail & Tab Pengaturan" : "Visible in Navigation & Settings",
-                      },
-                    ]}
-                  />
-                </div>
+                <p className="sv-muted" style={{ margin: 0, fontSize: 12.5 }}>
+                  {isID
+                    ? "Ambang ini mengatur warna merah (Kritis), kuning (Peringatan), dan biru (Dalam Perjalanan) pada Beranda serta Analitik Live."
+                    : "These thresholds control critical (red), warning (amber), and healthy signals across Home and Live Analytics."}
+                </p>
               </section>
             </div>
 
@@ -359,6 +394,22 @@ export default function SettingsHubPage() {
               )}
             </section>
           </form>
+
+          <SvConfirmModal
+            open={confirmOpen}
+            title={isID ? "Konfirmasi Simpan Pengaturan" : "Confirm Workspace Changes"}
+            description={
+              isID
+                ? "Perubahan berikut akan langsung diterapkan ke operasional workspace dan sesi Anda. Lanjutkan?"
+                : "The following changes will apply immediately to your workspace and session. Proceed?"
+            }
+            changes={pendingChanges}
+            confirmLabel={isID ? "Ya, Simpan Perubahan" : "Confirm & Save"}
+            cancelLabel={isID ? "Batal" : "Cancel"}
+            busy={saving}
+            onConfirm={() => void commitSave()}
+            onCancel={() => setConfirmOpen(false)}
+          />
         </div>
       )}
     </AppShell>

@@ -2,7 +2,7 @@
 
 import React from "react";
 
-export type NavIconName = "home" | "box" | "truck" | "layers" | "chart" | "card" | "gear" | "help";
+export type NavIconName = "home" | "pulse" | "box" | "truck" | "layers" | "chart" | "card" | "gear" | "help";
 
 interface NavIconProps {
   name: NavIconName;
@@ -37,6 +37,11 @@ export function NavIcon({ name, active, size = 20 }: NavIconProps) {
           ) : (
             <path d="M10 21V15.5H14V21" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
           )}
+        </>
+      ) : name === "pulse" ? (
+        <>
+          <rect x="3" y="4" width="18" height="16" rx="3" fill={fillTint} stroke="currentColor" strokeWidth={sw} />
+          <path d="M6 13H9L11.2 8.5L13.5 16L15.6 11.5L17 13H18.5" stroke="currentColor" strokeWidth={active ? 2.1 : 1.7} strokeLinecap="round" strokeLinejoin="round" />
         </>
       ) : name === "box" ? (
         <>

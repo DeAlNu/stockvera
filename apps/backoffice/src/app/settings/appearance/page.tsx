@@ -18,6 +18,7 @@ import { AppShell } from "@/components/AppShell";
 import { useAppearance } from "@/components/AppearanceProvider";
 import { PosLayoutPreview } from "@/components/PosLayoutPreview";
 import { SettingsTabs } from "@/components/SettingsTabs";
+import { SvConfirmModal } from "@/components/ui/SvConfirmModal";
 import { updateAppearance } from "@/lib/api";
 
 const THEME_OPTIONS: Array<{ key: ThemePreset; label: string; descEN: string; descID: string; swatch: string }> = [
@@ -70,6 +71,7 @@ export default function AppearanceSettingsPage() {
 
   const [accentInput, setAccentInput] = useState<string>(appearance.custom_accent_hex || "");
   const [showAdvGlass, setShowAdvGlass] = useState<boolean>(appearance.glass_intensity === "custom");
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -121,10 +123,9 @@ export default function AppearanceSettingsPage() {
     }
   }
 
-  async function handlePersist() {
+  function requestPersist() {
     setErrorMsg(null);
     setStatusMsg(null);
-
     if (normalizedAccent && guardrailCheck && !guardrailCheck.valid) {
       setErrorMsg(
         isID
@@ -133,6 +134,13 @@ export default function AppearanceSettingsPage() {
       );
       return;
     }
+    setConfirmOpen(true);
+  }
+
+  async function handlePersist() {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setConfirmOpen(false);
 
     if (!session?.access_token) {
       setStatusMsg(
@@ -173,7 +181,7 @@ export default function AppearanceSettingsPage() {
             type="button"
             className="sv-btn sv-btn-primary"
             id="btn-save-appearance"
-            onClick={handlePersist}
+            onClick={requestPersist}
             disabled={saving}
           >
             {saving ? "..." : dict.appearance.saveBtn}
@@ -441,6 +449,27 @@ export default function AppearanceSettingsPage() {
           />
         </section>
       </div>
+
+      <SvConfirmModal
+        open={confirmOpen}
+        title={isID ? "Simpan Preferensi Tampilan?" : "Save Appearance Preferences?"}
+        description={
+          isID
+            ? "Tema, intensitas kaca, font, dan tata letak navigasi akan disimpan permanen ke profil akun Anda."
+            : "Your selected theme, glass intensity, font, and navigation shell will be saved to your profile."
+        }
+        changes={[
+          { label: isID ? "Tema" : "Theme", before: session?.preferences.theme_preset || "pearl", after: appearance.theme_preset },
+          { label: isID ? "Kaca" : "Glass", before: session?.preferences.glass_intensity || "balanced", after: appearance.glass_intensity },
+          { label: "Font", before: session?.preferences.font_family || "geist", after: appearance.font_family },
+          { label: isID ? "Navigasi" : "Nav Shell", before: session?.preferences.nav_shell || "floating_rail", after: appearance.nav_shell },
+        ]}
+        confirmLabel={isID ? "Ya, Simpan" : "Confirm & Save"}
+        cancelLabel={isID ? "Batal" : "Cancel"}
+        busy={saving}
+        onConfirm={() => void handlePersist()}
+        onCancel={() => setConfirmOpen(false)}
+      />
     </AppShell>
   );
 }

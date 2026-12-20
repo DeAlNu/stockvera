@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useAppearance } from "@/components/AppearanceProvider";
 import { SvCollapsibleForm } from "@/components/ui/SvCollapsibleForm";
+import { SvDatePicker } from "@/components/ui/SvDatePicker";
 import { SvSkeletonTable, SvTopProgress } from "@/components/ui/SvLoading";
 import { SvSearchBar } from "@/components/ui/SvSearchBar";
 import { SvSelect } from "@/components/ui/SvSelect";
@@ -1120,7 +1121,7 @@ export default function WmsPage() {
                         </div>
                         <div className="sv-field">
                           <label htmlFor="bat-exp">{dict.batches.expiryDate}</label>
-                          <input id="bat-exp" type="date" className="sv-input sv-mono" value={batExpiry} onChange={(e) => setBatExpiry(e.target.value)} required />
+                          <SvDatePicker id="bat-exp" locale={locale} value={batExpiry} onChange={setBatExpiry} />
                         </div>
                         <div className="sv-field">
                           <label htmlFor="bat-qty">{dict.batches.qtyBase}</label>

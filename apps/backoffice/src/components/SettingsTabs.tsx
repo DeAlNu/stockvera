@@ -7,7 +7,7 @@ import { useAppearance } from "@/components/AppearanceProvider";
 
 export function SettingsTabs() {
   const pathname = usePathname();
-  const { dict, session, workspaceSettings } = useAppearance();
+  const { dict, session } = useAppearance();
   const isOwner = session?.user.role_code === "OWNER";
 
   const tabs = [
@@ -16,7 +16,6 @@ export function SettingsTabs() {
     { href: "/team", label: dict.settingsHub.tabTeam, exact: false },
     ...(isOwner ? [{ href: "/settings/audit", label: dict.settingsHub.tabAudit, exact: true }] : []),
     { href: "/settings/integrations", label: dict.settingsHub.tabIntegrations, exact: true },
-    ...(workspaceSettings.show_billing_nav ? [{ href: "/billing", label: dict.settingsHub.tabBilling, exact: true }] : []),
   ];
 
   return (

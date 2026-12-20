@@ -839,10 +839,41 @@ export default function PosTerminalPage() {
         // Ignore network errors on logout
       }
     }
+    try {
+      const db = getPosDB();
+      await db.transaction(
+        "rw",
+        [db.products, db.uoms, db.barcodes, db.priceTiers, db.balances, db.meta],
+        async () => {
+          await Promise.all([
+            db.products.clear(),
+            db.uoms.clear(),
+            db.barcodes.clear(),
+            db.priceTiers.clear(),
+            db.balances.clear(),
+          ]);
+          const allMeta = await db.meta.toArray();
+          const seqKeys = allMeta
+            .map((m) => m.key)
+            .filter((k) => typeof k === "string" && k.startsWith("sync_seq_"));
+          if (seqKeys.length > 0) {
+            await db.meta.bulkDelete(seqKeys);
+          }
+          await db.meta.delete("active_shift");
+        }
+      );
+    } catch {
+      // Ignore IndexedDB cleanup errors on logout
+    }
     localStorage.removeItem(POS_SESSION_KEY);
     setSession(null);
     setActiveShift(null);
     setCart([]);
+    setProducts([]);
+    setUoms([]);
+    setBarcodes([]);
+    setPriceTiers([]);
+    setBalances([]);
   };
 
   const handleOpenShift = async (e: React.FormEvent) => {
@@ -894,6 +925,9 @@ export default function PosTerminalPage() {
 
   const selectedRegObj = registers.find((r) => r.id === selectedRegisterId);
   const selectedLocObj = locations.find((l) => l.id === selectedLocationId);
+  const backofficeUrl = process.env.NEXT_PUBLIC_BACKOFFICE_URL ?? "/dashboard";
+  const canOpenBackoffice =
+    !!session && ["OWNER", "MANAGER", "WAREHOUSE", "ACCOUNTANT"].includes(session.user.role_code);
 
   return (
     <main className="pos-shell">
@@ -922,6 +956,15 @@ export default function PosTerminalPage() {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          {canOpenBackoffice ? (
+            <a href={backofficeUrl} id="pos-back-to-backoffice" className="pos-btn pos-btn-sm" style={{ textDecoration: "none" }}>
+              {locale === "id" ? "Backoffice" : "Backoffice"}
+            </a>
+          ) : !session ? (
+            <a href="/" id="pos-back-to-showcase" className="pos-btn pos-btn-sm" style={{ textDecoration: "none" }}>
+              {locale === "id" ? "Beranda Utama" : "Showcase"}
+            </a>
+          ) : null}
           <button
             type="button"
             className="pos-btn pos-btn-sm"

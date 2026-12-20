@@ -26,8 +26,6 @@ export default function TeamPage() {
   const token = session?.access_token;
 
   const [members, setMembers] = useState<TeamMemberItem[]>([]);
-  const [planCode, setPlanCode] = useState("");
-  const [maxStaff, setMaxStaff] = useState(2);
 
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
@@ -53,8 +51,6 @@ export default function TeamPage() {
     try {
       const res = await listTeamUsers(token, locale);
       setMembers(res.items || []);
-      setPlanCode(res.plan_code);
-      setMaxStaff(res.max_staff);
       setInitialLoaded(true);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to load team directory");
@@ -199,9 +195,8 @@ export default function TeamPage() {
               <p className="sv-muted" style={{ margin: "6px 0 0", maxWidth: 740 }}>{dict.team.subtitle}</p>
             </div>
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-              <span className="sv-badge sv-badge-accent">{planCode || session.entitlements.plan_code}</span>
               <span className="sv-badge sv-badge-emerald numeric-cell" id="team-seat-quota">
-                {dict.team.quotaLabel}: {activeCount} / {maxStaff >= 100000 ? "Unlimited" : maxStaff}
+                {isID ? "Total Staf Aktif" : "Active Staff"}: {activeCount}
               </span>
             </div>
           </section>

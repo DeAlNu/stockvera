@@ -5,12 +5,13 @@
   },
   "nav": {
     "dashboard": "Dashboard",
+    "analytics": "Live Analytics",
     "catalog": "Catalog & Units",
     "wms": "Warehouse (WMS)",
     "inventory": "Stock Ledger",
     "pos": "Point of Sale",
     "reports": "Reports & Tax",
-    "billing": "Plan & Billing",
+    "billing": "Workspace Info",
     "team": "Team & Roles",
     "integrations": "API & Webhooks",
     "settings": "Settings",
@@ -18,13 +19,14 @@
     "help": "Help & Guide",
     "short": {
       "dashboard": "Home",
+      "analytics": "Analytics",
       "catalog": "Catalog",
       "wms": "WMS",
       "inventory": "Ledger",
       "reports": "Reports",
       "settings": "Settings",
       "help": "Help",
-      "billing": "Plan"
+      "billing": "Info"
     }
   },
   "catalog": {
@@ -60,14 +62,14 @@
   },
   "auth": {
     "signInTitle": "Sign in to Stockvera",
-    "registerTitle": "Create Workspace (14-Day Free Trial)",
+    "registerTitle": "Create a New Workspace",
     "workspaceCode": "Workspace Code",
     "workspaceName": "Business / Workspace Name",
     "fullName": "Full Name",
     "email": "Work Email",
     "password": "Password",
     "signInBtn": "Sign In",
-    "createWorkspaceBtn": "Start 14-Day Unified Trial",
+    "createWorkspaceBtn": "Create Workspace",
     "switchToRegister": "New business? Create a workspace",
     "switchToLogin": "Already have a workspace? Sign in",
     "signOut": "Sign Out"

@@ -1,13 +1,23 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useAppearance } from "@/components/AppearanceProvider";
 import { loginWorkspace, registerWorkspace } from "@/lib/api";
+
+const DEMO_ROLES = [
+  { key: "owner", label: "Owner", email: "owner@demomart.stockvera.id" },
+  { key: "manager", label: "Manager", email: "manager@demomart.stockvera.id" },
+  { key: "warehouse", label: "Gudang / WMS", email: "warehouse@demomart.stockvera.id" },
+  { key: "cashier", label: "Kasir Sudirman", email: "cashier@demomart.stockvera.id" },
+  { key: "accountant", label: "Akuntan", email: "accountant@demomart.stockvera.id" },
+];
 
 export default function LoginPage() {
   const router = useRouter();
   const { dict, locale, toggleLocale, setAuthenticatedSession } = useAppearance();
+  const isID = locale === "id";
 
   const [mode, setMode] = useState<"login" | "register">("login");
   const [tenantCode, setTenantCode] = useState("");
@@ -18,6 +28,27 @@ export default function LoginPage() {
   const [currency, setCurrency] = useState("IDR");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const demoKey = params.get("demo");
+    if (demoKey) {
+      const matched = DEMO_ROLES.find((r) => r.key === demoKey.toLowerCase()) || DEMO_ROLES[0];
+      setMode("login");
+      setTenantCode("demo-mart");
+      setEmail(matched.email);
+      setPassword("DemoStockvera2026!");
+    }
+  }, []);
+
+  function fillDemo(demoEmail: string) {
+    setMode("login");
+    setErrorMsg(null);
+    setTenantCode("demo-mart");
+    setEmail(demoEmail);
+    setPassword("DemoStockvera2026!");
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -48,7 +79,7 @@ export default function LoginPage() {
             );
 
       setAuthenticatedSession(session);
-      router.push("/");
+      router.push("/dashboard");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Authentication failed");
     } finally {
@@ -174,6 +205,33 @@ export default function LoginPage() {
         >
           {mode === "login" ? dict.auth.switchToRegister : dict.auth.switchToLogin}
         </button>
+
+        {mode === "login" ? (
+          <div style={{ borderTop: "1px solid var(--sv-border)", paddingTop: 14, display: "flex", flexDirection: "column", gap: 8 }}>
+            <div className="sv-muted" style={{ fontSize: 12, fontWeight: 700 }}>
+              {isID ? "Akses Cepat Simulasi Portofolio (demo-mart):" : "One-Click Portfolio Demo Presets (demo-mart):"}
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {DEMO_ROLES.map((r) => (
+                <button
+                  key={r.key}
+                  type="button"
+                  className="sv-chip"
+                  style={{ fontSize: 11.5, padding: "5px 10px" }}
+                  onClick={() => fillDemo(r.email)}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        <div style={{ textAlign: "center", paddingTop: 4 }}>
+          <Link href="/" className="sv-muted" style={{ fontSize: 12.5, textDecoration: "underline" }}>
+            {isID ? "Kembali ke Halaman Utama & Profil Stockvera" : "Back to Stockvera Product Showcase"}
+          </Link>
+        </div>
       </div>
     </div>
   );

@@ -1,650 +1,315 @@
 "use client";
 
+import type { ThemePreset } from "@stockvera/design-tokens/wcag-guardrail";
 import Link from "next/link";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppShell } from "@/components/AppShell";
+import React, { useState } from "react";
 import { useAppearance } from "@/components/AppearanceProvider";
-import { SvHoverTooltip } from "@/components/ui/SvHoverTooltip";
-import { SvSkeletonCards, SvSkeletonTable, SvTopProgress } from "@/components/ui/SvLoading";
-import { SvSelect } from "@/components/ui/SvSelect";
-import {
-  getDashboardSummary,
-  seedDemoSimulation,
-  type DashboardSummary,
-  type DemoSeedResult,
-} from "@/lib/api";
-import { localizeCategory, localizeMovementType } from "@/lib/localize";
+import { SvScrollHelper } from "@/components/ui/SvScrollHelper";
+import { WinterSnowfall } from "@/components/WinterSnowfall";
 
-function fmtMoney(raw: string | number, currencyCode: string): string {
-  const num = typeof raw === "number" ? raw : Number.parseFloat(raw || "0");
-  if (!Number.isFinite(num)) return String(raw);
-  const formatted = num.toLocaleString("en-US", {
-    minimumFractionDigits: currencyCode === "IDR" ? 0 : 2,
-    maximumFractionDigits: 2,
-  });
-  return currencyCode === "IDR" ? `Rp${formatted}` : `${currencyCode} ${formatted}`;
-}
+type StageTab = "flow" | "ledger" | "pos";
 
-type TooltipContent =
-  | { kind: "day"; idx: number }
-  | { kind: "cat"; idx: number }
-  | { kind: "loc"; idx: number }
-  | { kind: "mov"; idx: number };
+const THEME_SWATCHES: Array<{ key: ThemePreset; label: string; color: string }> = [
+  { key: "pearl", label: "Pearl", color: "#E6ECF5" },
+  { key: "ceramic", label: "Ceramic", color: "#EFEAE0" },
+  { key: "arctic", label: "Arctic", color: "#E2EEEF" },
+  { key: "smoked", label: "Smoked", color: "#0B101B" },
+  { key: "winter", label: "Winter", color: "#DCEBFA" },
+];
 
-export default function DashboardPage() {
-  const { dict, locale, session, hydrated, appearance, uxPrefs, saveUXPrefs, setTourOpen } = useAppearance();
+const STACK_SPECS = [
+  {
+    name: "Go 1.24 Modular Monolith",
+    detailID: "Satu binary API dan worker latar belakang yang memisahkan domain WMS, POS, Inventory Ledger, Audit, dan Analitik tanpa overhead microservice.",
+    detailEN: "Single Go API binary plus background worker cleanly isolating WMS, POS, Inventory Ledger, Audit, and Analytics domains.",
+  },
+  {
+    name: "PostgreSQL 17 FORCE RLS",
+    detailID: "Isolasi multi-tenant dikunci langsung di level baris database menggunakan role non-superuser stockvera_app dan transaksi WithTenantTx.",
+    detailEN: "Row-Level Security enforced directly in PostgreSQL using a non-superuser role inside scoped WithTenantTx transactions.",
+  },
+  {
+    name: "Immutable Stock Ledger & Exact Decimal",
+    detailID: "Trigger database menolak UPDATE dan DELETE pada stock_ledger. Seluruh nilai uang dan kuantitas menggunakan shopspring/decimal tanpa float.",
+    detailEN: "Database triggers block UPDATE and DELETE on stock_ledger. All money and stock math uses exact shopspring/decimal arithmetic.",
+  },
+  {
+    name: "Redis 7 Rate Limiting & Auth Hardening",
+    detailID: "Brute-force lockout 5 gagal (15 menit), token-reuse detection, Argon2id timing-safe hash, serta header HSTS/COOP/CORP/CSP.",
+    detailEN: "Redis-backed brute-force lockout (5 attempts / 15m), refresh token reuse detection, Argon2id hashing, and hardened HTTP headers.",
+  },
+  {
+    name: "Next.js 15 PWA & Dexie IndexedDB",
+    detailID: "Portal ganda terpisah peran: Backoffice WMS & Analitik Live, serta Kasir POS Offline-First dengan sinkronisasi antrean otomatis UUIDv7.",
+    detailEN: "Role-optimized dual portals: Backoffice WMS & Live Analytics alongside an Offline-First POS PWA with idempotent UUIDv7 queue sync.",
+  },
+  {
+    name: "PMK 131/2024 PPN & Spatial Glass UI",
+    detailID: "Dukungan PPN Nilai Lain (12% x 11/12 = 11% efektif), ekspor Excel .xlsx asli tanpa dependensi, serta 12 template kaca berpagar WCAG AA/AAA.",
+    detailEN: "Indonesian PMK 131/2024 VAT (11% effective), zero-dependency native .xlsx exports, and 12 WCAG-guardrailed Spatial Glass presets.",
+  },
+];
+
+export default function LandingShowcasePage() {
+  const { locale, toggleLocale, appearance, applyAppearanceLocal, session } = useAppearance();
   const isID = locale === "id";
-  const token = session?.access_token;
-  const currency = session?.tenant.currency_code || "IDR";
-
-  const chartDays = uxPrefs.dashboard_config?.chart_days || 30;
-  const chartType = uxPrefs.dashboard_config?.chart_type || "bar";
-  const visibleWidgets = useMemo(
-    () =>
-      uxPrefs.dashboard_config?.visible_widgets || [
-        "signals",
-        "sales_trend",
-        "category_valuation",
-        "location_valuation",
-        "movement_summary",
-      ],
-    [uxPrefs.dashboard_config?.visible_widgets]
-  );
-
-  const [summary, setSummary] = useState<DashboardSummary | null>(null);
-  const [fetching, setFetching] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [customizeOpen, setCustomizeOpen] = useState(false);
-
-  const [hoverInfo, setHoverInfo] = useState<TooltipContent | null>(null);
-  const [cursor, setCursor] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-
-  const [seeding, setSeeding] = useState(false);
-  const [seedResult, setSeedResult] = useState<DemoSeedResult | null>(null);
-  const [seedError, setSeedError] = useState<string | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
-
-  const loadDashboard = useCallback(async () => {
-    if (!token) return;
-    abortRef.current?.abort();
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
-
-    setFetching(true);
-    setErrorMsg(null);
-    try {
-      const res = await getDashboardSummary(token, chartDays, locale, ctrl.signal);
-      if (ctrl.signal.aborted) return;
-      setSummary(res);
-    } catch (err) {
-      if (ctrl.signal.aborted) return;
-      setErrorMsg(err instanceof Error ? err.message : "Failed to load dashboard summary");
-    } finally {
-      if (!ctrl.signal.aborted) {
-        setFetching(false);
-      }
-    }
-  }, [token, chartDays, locale]);
-
-  useEffect(() => {
-    if (token) {
-      void loadDashboard();
-    }
-    return () => abortRef.current?.abort();
-  }, [token, loadDashboard]);
-
-  async function handleSeedDemo() {
-    if (!token) return;
-    setSeeding(true);
-    setSeedError(null);
-    try {
-      const res = await seedDemoSimulation(token, locale);
-      setSeedResult(res);
-      await loadDashboard();
-    } catch (err) {
-      setSeedError(err instanceof Error ? err.message : "Failed to load demo simulation");
-    } finally {
-      setSeeding(false);
-    }
-  }
-
-  function updateDashConfig(patch: Partial<typeof uxPrefs.dashboard_config>) {
-    void saveUXPrefs({
-      ...uxPrefs,
-      dashboard_config: {
-        ...uxPrefs.dashboard_config,
-        ...patch,
-      },
-    });
-  }
-
-  function toggleWidget(key: string) {
-    const exists = visibleWidgets.includes(key);
-    const next = exists ? visibleWidgets.filter((w) => w !== key) : [...visibleWidgets, key];
-    updateDashConfig({ visible_widgets: next });
-  }
-
-  function trackCursor(e: React.MouseEvent) {
-    setCursor({ x: e.clientX, y: e.clientY });
-  }
-
-  const maxSalesVal = useMemo(() => {
-    if (!summary || summary.daily_sales.length === 0) return 1;
-    return Math.max(1, ...summary.daily_sales.map((d) => Number.parseFloat(d.revenue) || 0));
-  }, [summary]);
-
-  const maxCatVal = useMemo(() => {
-    if (!summary || summary.valuation_by_category.length === 0) return 1;
-    return Math.max(1, ...summary.valuation_by_category.map((c) => Number.parseFloat(c.valuation) || 0));
-  }, [summary]);
-
-  const tooltipBody = useMemo(() => {
-    if (!summary || !hoverInfo) return null;
-    if (hoverInfo.kind === "day") {
-      const pt = summary.daily_sales[hoverInfo.idx];
-      if (!pt) return null;
-      return (
-        <>
-          <div className="sv-mono" style={{ fontWeight: 800, marginBottom: 4 }}>{pt.date}</div>
-          <div className="numeric-cell">{isID ? "Omzet:" : "Revenue:"} <strong>{fmtMoney(pt.revenue, currency)}</strong></div>
-          <div className="numeric-cell" style={{ color: "var(--sv-emerald-text)" }}>
-            {isID ? "Laba Kotor:" : "Gross Profit:"} <strong>{fmtMoney(pt.profit, currency)}</strong>
-          </div>
-          <div className="sv-muted numeric-cell" style={{ marginTop: 3 }}>
-            {pt.orders} {isID ? "order POS pada tanggal ini" : "POS orders on this day"}
-          </div>
-        </>
-      );
-    }
-    if (hoverInfo.kind === "cat") {
-      const c = summary.valuation_by_category[hoverInfo.idx];
-      if (!c) return null;
-      return (
-        <>
-          <strong>{localizeCategory(c.category, locale)}</strong>
-          <div className="numeric-cell" style={{ fontWeight: 700, marginTop: 2 }}>{fmtMoney(c.valuation, currency)}</div>
-          <div className="sv-muted numeric-cell">
-            {c.sku_count} SKU | {Number(c.total_qty).toLocaleString("en-US")} {isID ? "unit tersimpan" : "units stored"}
-          </div>
-        </>
-      );
-    }
-    if (hoverInfo.kind === "loc") {
-      const l = summary.valuation_by_location[hoverInfo.idx];
-      if (!l) return null;
-      return (
-        <>
-          <strong className="sv-mono">{l.location_code}</strong> | {l.location_name}
-          <div className="numeric-cell" style={{ fontWeight: 700, marginTop: 2 }}>{fmtMoney(l.valuation, currency)}</div>
-          <div className="sv-muted numeric-cell">
-            {l.sku_count} {isID ? "SKU aktif di lokasi ini" : "SKUs active here"}
-          </div>
-        </>
-      );
-    }
-    const m = summary.movements_by_type[hoverInfo.idx];
-    if (!m) return null;
-    return (
-      <>
-        <strong>{localizeMovementType(m.tx_type, locale)}</strong>
-        <div className="sv-mono sv-muted" style={{ fontSize: 11 }}>{m.tx_type}</div>
-        <div className="numeric-cell" style={{ marginTop: 3 }}>
-          {m.count} {isID ? "transaksi" : "tx"} | {Number(m.total_qty_abs).toLocaleString("en-US")} {isID ? "unit" : "units"}
-        </div>
-      </>
-    );
-  }, [summary, hoverInfo, currency, isID, locale]);
+  const [stageTab, setStageTab] = useState<StageTab>("flow");
+  const snowActive = appearance.theme_preset === "winter" && appearance.glass_custom_config?.snow_enabled !== false;
+  const posUrl = process.env.NEXT_PUBLIC_POS_URL ?? "/pos";
 
   return (
-    <AppShell>
-      {!hydrated ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <SvSkeletonCards count={3} />
-          <SvSkeletonTable rows={4} cols={4} />
-        </div>
-      ) : !session ? (
-        <section className="sv-panel sv-pop-card" style={{ display: "flex", flexDirection: "column", gap: 14, alignItems: "flex-start" }}>
-          <span className="sv-badge sv-badge-accent">Spatial Glass + PostgreSQL RLS</span>
-          <h1 style={{ fontSize: 26, fontWeight: 800 }}>
-            {isID ? "Masuk untuk Mengelola Workspace Stockvera" : "Sign In to Manage Your Stockvera Workspace"}
-          </h1>
-          <p className="sv-muted" style={{ margin: 0, maxWidth: 640 }}>
-            {isID
-              ? "Daftar workspace baru (otomatis mendapat Trial 14 Hari Unified Business WMS + POS) atau masuk dengan akun tenant yang sudah terdaftar."
-              : "Register a new workspace (automatic 14-day Unified Business WMS + POS trial) or sign in with an existing tenant account."}
-          </p>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <Link href="/login" className="sv-btn sv-btn-primary" id="cta-go-login">
-              {dict.auth.signInBtn} / {dict.auth.createWorkspaceBtn}
-            </Link>
-            <Link href="/help" className="sv-btn sv-btn-outline">
-              {dict.nav.help}
+    <div className="sv-landing-root">
+      <WinterSnowfall enabled={snowActive} />
+
+      <header className="sv-landing-header">
+        <div className="sv-landing-header-inner">
+          <Link href="/" className="sv-brand">
+            <svg width="30" height="30" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+              <rect x="2" y="2" width="32" height="32" rx="8" fill="var(--sv-accent-tint)" stroke="var(--sv-accent)" strokeWidth="2" />
+              <rect x="9" y="8" width="18" height="6" rx="2" fill="var(--sv-accent)" />
+              <rect x="9" y="16" width="8" height="11" rx="2" fill="var(--sv-accent-strong)" />
+              <rect x="19" y="16" width="8" height="11" rx="2" fill="var(--sv-emerald)" />
+            </svg>
+            <div>
+              <div className="sv-brand-title">Stockvera</div>
+              <div className="sv-brand-sub">{isID ? "Portofolio Arsitektur WMS & POS" : "WMS & POS Engineering Portfolio"}</div>
+            </div>
+          </Link>
+
+          <nav className="sv-landing-nav" aria-label="Showcase navigation">
+            <a href="#architecture">{isID ? "Arsitektur" : "Architecture"}</a>
+            <a href="#dual-portal">{isID ? "Dual Portal" : "Dual Portals"}</a>
+            <a href="#stack">{isID ? "Teknologi" : "Tech Stack"}</a>
+            <a href="#demo-sandbox">{isID ? "Simulasi" : "Live Demo"}</a>
+          </nav>
+
+          <div className="sv-landing-actions">
+            <div className="sv-theme-dot-row" role="group" aria-label={isID ? "Pilih tema pratinjau" : "Preview theme"}>
+              {THEME_SWATCHES.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  title={t.label}
+                  aria-label={`Theme ${t.label}`}
+                  className={`sv-theme-dot ${appearance.theme_preset === t.key ? "is-active" : ""}`}
+                  style={{ background: t.color }}
+                  onClick={() => applyAppearanceLocal({ ...appearance, theme_preset: t.key })}
+                />
+              ))}
+            </div>
+            <button type="button" className="sv-btn sv-btn-subtle" style={{ minHeight: 36, padding: "6px 11px", fontSize: 12 }} onClick={toggleLocale}>
+              {locale.toUpperCase()} | {locale === "en" ? "ID" : "EN"}
+            </button>
+            <Link href={session ? "/dashboard" : "/login"} className="sv-btn sv-btn-primary" id="landing-cta-primary" style={{ minHeight: 36, padding: "6px 14px" }}>
+              {session ? (isID ? "Buka Workspace" : "Open Workspace") : (isID ? "Masuk / Coba Demo" : "Explore Live Demo")}
             </Link>
           </div>
-        </section>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <section className="sv-panel" style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 14 }}>
-            <div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <h1 style={{ fontSize: 24, fontWeight: 800 }}>{session.tenant.name}</h1>
-                <span className="sv-badge sv-badge-emerald" id="badge-plan-code">{session.entitlements.plan_code}</span>
-                <span className="sv-badge sv-badge-accent">{session.user.role_code}</span>
-              </div>
-              <p className="sv-muted" style={{ margin: "6px 0 0" }}>
-                {dict.dashboard.title} | {session.user.full_name} (<span className="sv-mono">{session.tenant.code}</span>)
-              </p>
-            </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              <button
-                type="button"
-                id="btn-toggle-customize-dash"
-                className={`sv-btn ${customizeOpen ? "sv-btn-primary" : "sv-btn-outline"}`}
-                onClick={() => setCustomizeOpen((prev) => !prev)}
-              >
-                {dict.dashboard.customizeBtn}
-              </button>
-              <button
-                type="button"
-                className="sv-btn sv-btn-outline"
-                onClick={() => setTourOpen(true)}
-              >
-                {dict.settingsHub.replayTourBtn}
-              </button>
-              {session.user.role_code === "OWNER" && (
-                <button
-                  type="button"
-                  id="btn-seed-demo-store"
-                  className="sv-btn sv-btn-outline"
-                  disabled={seeding}
-                  onClick={() => void handleSeedDemo()}
-                >
-                  {seeding ? dict.demoSeed.seeding : dict.demoSeed.button}
-                </button>
-              )}
-              {session.entitlements.pos_enabled && (
-                <a
-                  href={process.env.NEXT_PUBLIC_POS_URL ?? "http://127.0.0.1:3001"}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="sv-btn sv-btn-primary"
-                  id="btn-open-pos-terminal"
-                  data-tour="pos-button"
-                >
-                  {dict.nav.pos}
-                </a>
-              )}
-            </div>
-          </section>
-
-          {customizeOpen ? (
-            <section className="sv-panel" id="dashboard-customizer" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-                <strong>{isID ? "Kustomisasi Grafik & Widget Beranda" : "Customize Home Widgets & Charts"}</strong>
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-                  <div style={{ width: 140 }}>
-                    <SvSelect
-                      id="dash-days-select"
-                      ariaLabel={dict.dashboard.periodLabel}
-                      value={String(chartDays)}
-                      onChange={(v) => updateDashConfig({ chart_days: Number(v) })}
-                      options={[
-                        { value: "7", label: isID ? "7 Hari" : "7 Days" },
-                        { value: "14", label: isID ? "14 Hari" : "14 Days" },
-                        { value: "30", label: isID ? "30 Hari" : "30 Days" },
-                        { value: "90", label: isID ? "90 Hari" : "90 Days" },
-                      ]}
-                    />
-                  </div>
-                  <div style={{ width: 150 }}>
-                    <SvSelect
-                      id="dash-chart-type-select"
-                      ariaLabel={dict.dashboard.chartTypeLabel}
-                      value={chartType}
-                      onChange={(v) => updateDashConfig({ chart_type: v as "bar" | "line" | "area" })}
-                      options={[
-                        { value: "bar", label: isID ? "Grafik Batang (Bar)" : "Bar Chart" },
-                        { value: "line", label: isID ? "Grafik Garis (Line)" : "Line Chart" },
-                        { value: "area", label: isID ? "Grafik Area" : "Area Chart" },
-                      ]}
-                    />
-                  </div>
-                </div>
-              </div>
-              <div className="sv-tabs">
-                {[
-                  { key: "signals", label: dict.dashboard.smartSignalsTitle },
-                  { key: "sales_trend", label: dict.dashboard.salesTrendTitle },
-                  { key: "category_valuation", label: dict.dashboard.categoryValTitle },
-                  { key: "location_valuation", label: dict.dashboard.locationValTitle },
-                  { key: "movement_summary", label: dict.dashboard.movementsTitle },
-                ].map((w) => {
-                  const on = visibleWidgets.includes(w.key);
-                  return (
-                    <button
-                      key={w.key}
-                      type="button"
-                      className={`sv-chip ${on ? "is-active" : ""}`}
-                      onClick={() => toggleWidget(w.key)}
-                    >
-                      {on ? "[ON] " : "[OFF] "}
-                      {w.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          ) : null}
-
-          {seedError ? <div className="sv-error-box" role="alert">{seedError}</div> : null}
-          {errorMsg ? <div className="sv-error-box" role="alert">{errorMsg}</div> : null}
-          {seedResult ? (
-            <section id="demo-seed-result" className="sv-panel" style={{ borderColor: "var(--sv-emerald)", display: "flex", flexDirection: "column", gap: 8 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                <strong>{seedResult.already_seeded ? dict.demoSeed.alreadySeeded : dict.demoSeed.success}</strong>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <Link href="/wms" className="sv-btn sv-btn-outline" style={{ padding: "5px 10px", minHeight: 32, fontSize: 12 }}>WMS & FEFO</Link>
-                  <Link href="/reports" className="sv-btn sv-btn-outline" style={{ padding: "5px 10px", minHeight: 32, fontSize: 12 }}>{dict.nav.reports}</Link>
-                  <Link href="/settings" className="sv-btn sv-btn-outline" style={{ padding: "5px 10px", minHeight: 32, fontSize: 12 }}>{dict.nav.settings}</Link>
-                </div>
-              </div>
-              <div className="sv-muted numeric-cell">
-                {isID ? "Lokasi" : "Locations"}: {seedResult.locations_total || 7} | SKUs: {seedResult.products_created} | Staff: {seedResult.staff_created} | FEFO: {seedResult.batches_created} | POS Orders: {seedResult.orders_seeded}
-              </div>
-            </section>
-          ) : null}
-
-          <SvTopProgress active={fetching} label={dict.common.refreshing} />
-
-          {!summary ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-              <SvSkeletonCards count={4} />
-              <SvSkeletonTable rows={4} cols={4} />
-            </div>
-          ) : (
-            <div className={fetching ? "sv-refetching" : undefined} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-              {/* Smart Color-Coded Signals Strip */}
-              {visibleWidgets.includes("signals") ? (
-                <section className="sv-panel" data-tour="smart-signals" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                    <h2 style={{ fontSize: 17, fontWeight: 800 }}>{dict.dashboard.smartSignalsTitle}</h2>
-                    <span className="sv-muted">{dict.dashboard.subtitle}</span>
-                  </div>
-                  <div className="sv-signal-grid">
-                    {summary.alerts.map((al) => {
-                      const cls =
-                        al.severity === "CRITICAL"
-                          ? "is-critical"
-                          : al.severity === "WARNING"
-                          ? "is-warning"
-                          : al.severity === "INFO"
-                          ? "is-info"
-                          : "is-healthy";
-                      return (
-                        <Link key={al.code} href={al.href} className={`sv-signal-card sv-pop-card ${cls}`}>
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-                            <strong style={{ fontSize: 14 }}>{isID ? al.title_id : al.title_en}</strong>
-                            <span className="sv-badge sv-mono">{al.severity}</span>
-                          </div>
-                          <span style={{ fontSize: 13 }}>{isID ? al.detail_id : al.detail_en}</span>
-                        </Link>
-                      );
-                    })}
-                  </div>
-                </section>
-              ) : null}
-
-              {/* KPI Summary Strip */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(235px, 1fr))", gap: 14 }}>
-                <article className="sv-panel sv-pop-card">
-                  <div className="sv-muted">{isID ? "Valuasi Persediaan (WAC)" : "Inventory Valuation (WAC)"}</div>
-                  <div className="numeric-cell" style={{ fontSize: "clamp(19px, 1.8vw, 24px)", fontWeight: 800, color: "var(--sv-price-accent)", marginTop: 6, overflowWrap: "anywhere" }}>
-                    {fmtMoney(summary.kpis.total_valuation, currency)}
-                  </div>
-                  <div className="sv-muted numeric-cell" style={{ marginTop: 4 }}>
-                    {summary.kpis.total_skus} SKUs | {summary.kpis.in_transit_count} {isID ? "Dalam Perjalanan" : "In-Transit"}
-                  </div>
-                </article>
-                <article className="sv-panel sv-pop-card">
-                  <div className="sv-muted">{isID ? `Omzet Kotor (${summary.days}h)` : `Gross Revenue (${summary.days}d)`}</div>
-                  <div className="numeric-cell" style={{ fontSize: "clamp(19px, 1.8vw, 24px)", fontWeight: 800, marginTop: 6, overflowWrap: "anywhere" }}>
-                    {fmtMoney(summary.kpis.revenue_period, currency)}
-                  </div>
-                  <div className="sv-muted numeric-cell" style={{ marginTop: 4 }}>
-                    {summary.kpis.orders_period} {isID ? "transaksi selesai" : "completed orders"}
-                  </div>
-                </article>
-                <article className="sv-panel sv-pop-card">
-                  <div className="sv-muted">{isID ? `Laba Kotor (${summary.days}h)` : `Gross Profit (${summary.days}d)`}</div>
-                  <div className="numeric-cell" style={{ fontSize: "clamp(19px, 1.8vw, 24px)", fontWeight: 800, color: "var(--sv-emerald-text)", marginTop: 6, overflowWrap: "anywhere" }}>
-                    {fmtMoney(summary.kpis.gross_profit_period, currency)}
-                  </div>
-                  <div className="sv-muted numeric-cell" style={{ marginTop: 4 }}>
-                    Margin: {summary.kpis.gross_margin_pct}%
-                  </div>
-                </article>
-                <article className="sv-panel sv-pop-card">
-                  <div className="sv-muted">{isID ? "Profil Spatial Glass" : "Active Spatial Glass"}</div>
-                  <div style={{ fontSize: 18, fontWeight: 800, marginTop: 8, textTransform: "capitalize" }}>
-                    {appearance.theme_preset} | {appearance.font_family}
-                  </div>
-                  <div className="sv-muted" style={{ marginTop: 6 }}>
-                    <Link href="/settings/appearance" style={{ textDecoration: "underline" }}>
-                      {dict.settingsHub.tabAppearance}
-                    </Link>
-                  </div>
-                </article>
-              </div>
-
-              {/* Interactive Sales Trend Chart */}
-              {visibleWidgets.includes("sales_trend") ? (
-                <section className="sv-panel sv-chart-card" data-tour="sales-chart">
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
-                    <div>
-                      <h2 style={{ fontSize: 17, fontWeight: 800 }}>{dict.dashboard.salesTrendTitle}</h2>
-                      <p className="sv-muted" style={{ margin: "2px 0 0" }}>{dict.dashboard.hoverHint}</p>
-                    </div>
-                    <div className="sv-tabs">
-                      {(["bar", "line", "area"] as const).map((t) => (
-                        <button
-                          key={t}
-                          type="button"
-                          className={`sv-chip ${chartType === t ? "is-active" : ""}`}
-                          onClick={() => updateDashConfig({ chart_type: t })}
-                        >
-                          {t.toUpperCase()}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {summary.daily_sales.length === 0 ? (
-                    <p className="sv-muted">{dict.dashboard.noSalesYet}</p>
-                  ) : (
-                    <div style={{ width: "100%", overflowX: "auto" }}>
-                      <svg
-                        viewBox={`0 0 ${Math.max(560, summary.daily_sales.length * 52)} 226`}
-                        style={{ width: "100%", minWidth: 420, height: 226, display: "block" }}
-                        role="img"
-                        aria-label={dict.dashboard.salesTrendTitle}
-                        onMouseLeave={() => setHoverInfo(null)}
-                      >
-                        <line x1="24" y1="186" x2={Math.max(540, summary.daily_sales.length * 52 - 16)} y2="186" stroke="var(--sv-border-strong)" strokeWidth="1" />
-                        {chartType === "bar" ? (
-                          summary.daily_sales.map((pt, idx) => {
-                            const rev = Number.parseFloat(pt.revenue) || 0;
-                            const prof = Math.max(0, Number.parseFloat(pt.profit) || 0);
-                            const barH = Math.max(6, (rev / maxSalesVal) * 145);
-                            const profH = Math.max(4, (prof / maxSalesVal) * 145);
-                            const slotW = (Math.max(520, summary.daily_sales.length * 52 - 48)) / summary.daily_sales.length;
-                            const x = 28 + idx * slotW + slotW * 0.14;
-                            const bw = Math.min(28, slotW * 0.36);
-                            const isHot = hoverInfo?.kind === "day" && hoverInfo.idx === idx;
-                            return (
-                              <g
-                                key={pt.date}
-                                onMouseEnter={(e) => {
-                                  trackCursor(e);
-                                  setHoverInfo({ kind: "day", idx });
-                                }}
-                                onMouseMove={trackCursor}
-                                onMouseLeave={() => setHoverInfo(null)}
-                                className={`sv-svg-bar-group ${isHot ? "is-hot" : ""}`}
-                                style={{ cursor: "pointer" }}
-                              >
-                                <rect x={x - 4} y={14} width={bw * 2 + 11} height={172} fill={isHot ? "var(--sv-accent-tint)" : "transparent"} opacity={isHot ? 0.45 : 0} rx="7" />
-                                <rect className="sv-svg-bar" x={x} y={186 - barH} width={bw} height={barH} rx="5" fill="var(--sv-accent)" />
-                                <rect className="sv-svg-bar" x={x + bw + 3} y={186 - profH} width={bw} height={profH} rx="5" fill="var(--sv-emerald)" />
-                                <text x={x + bw} y="206" textAnchor="middle" fontSize="10" fill="var(--sv-text-muted)">
-                                  {pt.date.slice(5)}
-                                </text>
-                              </g>
-                            );
-                          })
-                        ) : (
-                          (() => {
-                            const totalW = Math.max(520, summary.daily_sales.length * 52 - 48);
-                            const coords = summary.daily_sales.map((pt, idx) => {
-                              const rev = Number.parseFloat(pt.revenue) || 0;
-                              const x = summary.daily_sales.length === 1 ? totalW / 2 + 24 : 36 + (idx * (totalW - 24)) / (summary.daily_sales.length - 1);
-                              const y = 182 - (rev / maxSalesVal) * 145;
-                              return { x, y, pt, idx };
-                            });
-                            const poly = coords.map((c) => `${c.x},${c.y}`).join(" ");
-                            const areaPath =
-                              coords.length > 0
-                                ? `M ${coords[0].x} 186 L ${coords.map((c) => `${c.x} ${c.y}`).join(" L ")} L ${coords[coords.length - 1].x} 186 Z`
-                                : "";
-                            return (
-                              <>
-                                {chartType === "area" ? <path d={areaPath} fill="var(--sv-accent-tint)" opacity="0.72" /> : null}
-                                <polyline fill="none" stroke="var(--sv-accent)" strokeWidth="2.8" strokeLinejoin="round" points={poly} />
-                                {coords.map((c) => {
-                                  const isHot = hoverInfo?.kind === "day" && hoverInfo.idx === c.idx;
-                                  return (
-                                    <g
-                                      key={c.pt.date}
-                                      onMouseEnter={(e) => {
-                                        trackCursor(e);
-                                        setHoverInfo({ kind: "day", idx: c.idx });
-                                      }}
-                                      onMouseMove={trackCursor}
-                                      onMouseLeave={() => setHoverInfo(null)}
-                                      style={{ cursor: "pointer" }}
-                                    >
-                                      <circle cx={c.x} cy={c.y} r={14} fill="transparent" />
-                                      <circle cx={c.x} cy={c.y} r={isHot ? 8 : 5} fill="var(--sv-accent)" stroke="var(--sv-surface)" strokeWidth="2.5" style={{ transition: "r 140ms ease" }} />
-                                      <text x={c.x} y="206" textAnchor="middle" fontSize="10" fill="var(--sv-text-muted)">
-                                        {c.pt.date.slice(5)}
-                                      </text>
-                                    </g>
-                                  );
-                                })}
-                              </>
-                            );
-                          })()
-                        )}
-                      </svg>
-                    </div>
-                  )}
-                </section>
-              ) : null}
-
-              <div className="sv-grid-2">
-                {visibleWidgets.includes("category_valuation") ? (
-                  <section className="sv-panel sv-chart-card">
-                    <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 12 }}>{dict.dashboard.categoryValTitle}</h2>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                      {summary.valuation_by_category.map((c, idx) => {
-                        const val = Number.parseFloat(c.valuation) || 0;
-                        const pct = Math.max(4, Math.round((val / maxCatVal) * 100));
-                        return (
-                          <div
-                            key={c.category}
-                            className="sv-pop-bar-row"
-                            onMouseEnter={(e) => {
-                              trackCursor(e);
-                              setHoverInfo({ kind: "cat", idx });
-                            }}
-                            onMouseMove={trackCursor}
-                            onMouseLeave={() => setHoverInfo(null)}
-                            style={{ cursor: "pointer" }}
-                          >
-                            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 4 }}>
-                              <strong>{localizeCategory(c.category, locale)}</strong>
-                              <span className="numeric-cell">{fmtMoney(c.valuation, currency)}</span>
-                            </div>
-                            <div style={{ height: 11, borderRadius: 999, background: "var(--sv-subtle)", overflow: "hidden" }}>
-                              <div className="sv-bar-fill" style={{ width: `${pct}%`, height: "100%", borderRadius: 999, background: "var(--sv-accent)" }} />
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </section>
-                ) : null}
-
-                {visibleWidgets.includes("location_valuation") ? (
-                  <section className="sv-panel sv-chart-card">
-                    <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 12 }}>{dict.dashboard.locationValTitle}</h2>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                      {summary.valuation_by_location.map((l, idx) => (
-                        <div
-                          key={l.location_code}
-                          className="sv-panel sv-pop-card"
-                          onMouseEnter={(e) => {
-                            trackCursor(e);
-                            setHoverInfo({ kind: "loc", idx });
-                          }}
-                          onMouseMove={trackCursor}
-                          onMouseLeave={() => setHoverInfo(null)}
-                          style={{ padding: "10px 12px", display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer", gap: 10 }}
-                        >
-                          <div style={{ minWidth: 0 }}>
-                            <strong className="sv-mono">{l.location_code}</strong> | {l.location_name}
-                            <div className="sv-muted numeric-cell">{l.sku_count} SKU</div>
-                          </div>
-                          <strong className="numeric-cell" style={{ color: "var(--sv-price-accent)", whiteSpace: "nowrap" }}>
-                            {fmtMoney(l.valuation, currency)}
-                          </strong>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                ) : null}
-              </div>
-
-              {visibleWidgets.includes("movement_summary") && summary.movements_by_type.length > 0 ? (
-                <section className="sv-panel">
-                  <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 10 }}>{dict.dashboard.movementsTitle}</h2>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-                    {summary.movements_by_type.map((m, idx) => (
-                      <Link
-                        key={m.tx_type}
-                        href="/inventory"
-                        className="sv-badge sv-badge-accent sv-pop-card numeric-cell"
-                        style={{ padding: "8px 12px" }}
-                        onMouseEnter={(e) => {
-                          trackCursor(e);
-                          setHoverInfo({ kind: "mov", idx });
-                        }}
-                        onMouseMove={trackCursor}
-                        onMouseLeave={() => setHoverInfo(null)}
-                      >
-                        <strong>{localizeMovementType(m.tx_type, locale)}</strong>: {m.count} tx ({Number(m.total_qty_abs).toLocaleString("en-US")})
-                      </Link>
-                    ))}
-                  </div>
-                </section>
-              ) : null}
-            </div>
-          )}
-
-          <SvHoverTooltip visible={hoverInfo !== null && tooltipBody !== null} x={cursor.x} y={cursor.y}>
-            {tooltipBody}
-          </SvHoverTooltip>
         </div>
-      )}
-    </AppShell>
+      </header>
+
+      <main className="sv-landing-main">
+        {/* Asymmetric Hero Showcase */}
+        <section className="sv-landing-hero">
+          <div className="sv-landing-hero-copy">
+            <h1 className="sv-landing-h1">
+              {isID
+                ? "Setiap unit dari gudang ke kasir tercatat dalam satu buku besar yang sinkron."
+                : "Every unit from warehouse to checkout, accounted for on one synced ledger."}
+            </h1>
+            <p className="sv-landing-lead">
+              {isID
+                ? "Stockvera adalah proyek portofolio rekayasa sistem yang menggabungkan Manajemen Gudang (WMS), Analitik Operasional Real-Time, dan Kasir POS Offline-First di atas Go 1.24, PostgreSQL 17 Row-Level Security, serta antarmuka Spatial Glass."
+                : "Stockvera is an engineering portfolio system unifying Warehouse Management (WMS), real-time operational analytics, and an Offline-First POS cashier on Go 1.24, PostgreSQL 17 Row-Level Security, and Spatial Glass UI."}
+            </p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+              <Link href={session ? "/dashboard" : "/login?demo=owner"} className="sv-btn sv-btn-primary" id="hero-try-demo" style={{ minHeight: 46, padding: "10px 20px", fontSize: 14 }}>
+                {session ? (isID ? "Masuk ke Dasbor" : "Go to Dashboard") : (isID ? "Jelajahi Simulasi 3 Gerai" : "Launch 3-Store Demo")}
+              </Link>
+              <a href={posUrl} className="sv-btn sv-btn-outline" style={{ minHeight: 46, padding: "10px 20px", fontSize: 14 }}>
+                {isID ? "Buka Terminal Kasir POS" : "Open POS Terminal"}
+              </a>
+              <Link href="/help" className="sv-btn sv-btn-subtle" style={{ minHeight: 46, padding: "10px 18px", fontSize: 14 }}>
+                {isID ? "Dokumentasi Sistem" : "System Docs"}
+              </Link>
+            </div>
+            <div className="sv-landing-facts">
+              <span>{isID ? "7 Lokasi Simulasi" : "7 Demo Locations"}</span>
+              <span>{isID ? "40 SKU Multi-Satuan" : "40 Multi-UoM SKUs"}</span>
+              <span>{isID ? "Dwibahasa EN + ID" : "Bilingual EN + ID"}</span>
+              <span>{isID ? "Tanpa Biaya / Murni Portofolio" : "Pure Portfolio Build"}</span>
+            </div>
+          </div>
+
+          {/* Interactive Live Architecture Stage */}
+          <div className="sv-stage-card">
+            <div className="sv-stage-tabs" role="tablist" aria-label={isID ? "Tinjauan arsitektur interaktif" : "Interactive architecture view"}>
+              <button type="button" role="tab" aria-selected={stageTab === "flow"} className={`sv-chip ${stageTab === "flow" ? "is-active" : ""}`} onClick={() => setStageTab("flow")}>
+                {isID ? "Alur 3 Gerai" : "3-Store Flow"}
+              </button>
+              <button type="button" role="tab" aria-selected={stageTab === "ledger"} className={`sv-chip ${stageTab === "ledger" ? "is-active" : ""}`} onClick={() => setStageTab("ledger")}>
+                {isID ? "Kartu Stok & WAC" : "Ledger & WAC"}
+              </button>
+              <button type="button" role="tab" aria-selected={stageTab === "pos"} className={`sv-chip ${stageTab === "pos" ? "is-active" : ""}`} onClick={() => setStageTab("pos")}>
+                {isID ? "POS Offline Sync" : "POS Offline Sync"}
+              </button>
+            </div>
+
+            {stageTab === "flow" ? (
+              <div className="sv-stage-body">
+                <div className="sv-stage-node is-primary">
+                  <strong>DC Jabodetabek (WH-01)</strong>
+                  <span>{isID ? "Pusat distribusi, PO supplier, GRN + ongkos angkut, dan batch FEFO." : "Central hub, supplier POs, GRN landed cost, and FEFO batches."}</span>
+                </div>
+                <div className="sv-stage-branch-grid">
+                  <div className="sv-stage-node">
+                    <strong>Gerai Sudirman</strong>
+                    <span>{isID ? "Rak Display (ST-01) + Gudang (ST-01-GD)" : "Display Shelf + Backroom"}</span>
+                  </div>
+                  <div className="sv-stage-node">
+                    <strong>Gerai Kemang</strong>
+                    <span>{isID ? "Rak Display (ST-02) + Gudang (ST-02-GD)" : "Display Shelf + Backroom"}</span>
+                  </div>
+                  <div className="sv-stage-node">
+                    <strong>Gerai Bintaro</strong>
+                    <span>{isID ? "Rak Display (ST-03) + Gudang (ST-03-GD)" : "Display Shelf + Backroom"}</span>
+                  </div>
+                </div>
+                <div className="sv-stage-foot">
+                  <span className="sv-badge sv-badge-accent">{isID ? "Status Mutasi: IN_TRANSIT" : "Transfer Status: IN_TRANSIT"}</span>
+                  <span className="sv-muted">{isID ? "Stok tidak ganda saat barang dalam perjalanan." : "Zero double-counting while shipments move."}</span>
+                </div>
+              </div>
+            ) : stageTab === "ledger" ? (
+              <div className="sv-stage-body">
+                <div className="sv-stage-code">
+                  <div><span className="sv-badge sv-badge-emerald">GRN_IN</span> +120 PCS @ Rp2,725 -&gt; Moving WAC Rp2,725.00</div>
+                  <div><span className="sv-badge sv-badge-accent">TRANSFER_OUT</span> -24 PCS WH-01 -&gt; ST-01 (IN_TRANSIT)</div>
+                  <div><span className="sv-badge sv-badge-accent">TRANSFER_IN</span> +24 PCS ST-01 (Verified)</div>
+                  <div><span className="sv-badge sv-badge-crimson">POS_SALE</span> -3 PCS | COGS locked @ Rp2,725.00</div>
+                </div>
+                <p className="sv-muted" style={{ margin: 0, fontSize: 13 }}>
+                  {isID
+                    ? "Trigger PostgreSQL menolak setiap perintah UPDATE atau DELETE pada tabel stock_ledger, memastikan histori audit dan perhitungan laba kotor selalu akurat."
+                    : "PostgreSQL triggers reject UPDATE and DELETE on stock_ledger so audit history and gross profit math stay verifiable."}
+                </p>
+              </div>
+            ) : (
+              <div className="sv-stage-body">
+                <div className="sv-stage-node is-primary">
+                  <strong>{isID ? "Deteksi Koneksi Otomatis (15 detik)" : "Automatic Connectivity Probe (15s)"}</strong>
+                  <span>{isID ? "Listener navigator.onLine + probe /healthz API tanpa tombol toggle manual." : "Browser network listeners plus live /healthz checks with zero manual toggles."}</span>
+                </div>
+                <div className="sv-stage-code">
+                  <div>1. {isID ? "Katalog & harga di-cache ke Dexie IndexedDB" : "Catalog & prices cached locally in Dexie IndexedDB"}</div>
+                  <div>2. {isID ? "Struk offline antre dengan kunci unik UUIDv7" : "Offline receipts queue with idempotent UUIDv7 keys"}</div>
+                  <div>3. {isID ? "Saat online, antrean push otomatis tanpa duplikat" : "On reconnect, queue pushes automatically with zero duplicates"}</div>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Dual-Portal Architecture */}
+        <section id="dual-portal" className="sv-landing-section">
+          <div className="sv-landing-sec-head">
+            <h2>{isID ? "Dua portal khusus di atas satu inti data terpadu" : "Two role-focused portals backed by one shared core"}</h2>
+            <p className="sv-muted">
+              {isID
+                ? "Manajer gudang, analis, dan kasir bekerja di antarmuka yang dirancang sesuai ritme tugas masing-masing tanpa memisahkan database."
+                : "Warehouse staff, analysts, and cashiers each get a dedicated interface tuned for their workflow while reading the exact same ledger."}
+            </p>
+          </div>
+          <div className="sv-grid-2">
+            <article className="sv-panel sv-pop-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <strong style={{ fontSize: 18 }}>{isID ? "Backoffice WMS & Analitik Live" : "Backoffice WMS & Live Analytics"}</strong>
+              <p className="sv-muted" style={{ margin: 0, lineHeight: 1.55 }}>
+                {isID
+                  ? "Pusat kendali untuk katalog multi-satuan, PO dan GRN landed cost, batch FEFO, Blind Opname, rekap PPN PMK 131/2024, log aktivitas staf khusus Owner, serta pusat analitik real-time."
+                  : "Control plane for multi-UoM catalogs, landed-cost PO/GRN, FEFO batches, Blind Opname, PMK 131/2024 VAT recaps, owner-only audit logs, and live analytics."}
+              </p>
+              <div style={{ marginTop: "auto", paddingTop: 6 }}>
+                <Link href="/dashboard" className="sv-btn sv-btn-outline" style={{ minHeight: 36, padding: "6px 14px" }}>
+                  {isID ? "Buka Backoffice" : "Open Backoffice"}
+                </Link>
+              </div>
+            </article>
+            <article className="sv-panel sv-pop-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <strong style={{ fontSize: 18 }}>{isID ? "Terminal Kasir POS Offline-First" : "Offline-First POS Cashier PWA"}</strong>
+              <p className="sv-muted" style={{ margin: 0, lineHeight: 1.55 }}>
+                {isID
+                  ? "Antarmuka kasir cepat dengan 4 pilihan tata letak produk, pintasan keyboard (F1/F4/F8/F9), shift hitung buta, pembayaran tunai/QRIS/EDC, dan navigasi kembali langsung ke Backoffice."
+                  : "Fast cashier terminal featuring 4 switchable product layouts, keyboard shortcuts (F1/F4/F8/F9), blind close shifts, cash/QRIS/EDC payments, and direct Backoffice return."}
+              </p>
+              <div style={{ marginTop: "auto", paddingTop: 6 }}>
+                <a href={posUrl} className="sv-btn sv-btn-outline" style={{ minHeight: 36, padding: "6px 14px" }}>
+                  {isID ? "Buka Terminal POS" : "Open POS Terminal"}
+                </a>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        {/* Engineering Stack Profile */}
+        <section id="stack" className="sv-landing-section">
+          <div className="sv-landing-sec-head">
+            <h2>{isID ? "Fondasi teknis dan pengamanan sistem" : "Technical foundation and security controls"}</h2>
+            <p className="sv-muted">
+              {isID
+                ? "Setiap pilihan arsitektur dibuat untuk menjaga konsistensi stok, isolasi data antar-tenant, serta kenyamanan operasional harian."
+                : "Every architectural decision prioritizes stock accuracy, strict tenant isolation, and calm shift-long ergonomics."}
+            </p>
+          </div>
+          <div className="sv-grid-3">
+            {STACK_SPECS.map((sp) => (
+              <article key={sp.name} className="sv-panel sv-pop-card" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <strong style={{ fontSize: 15.5 }}>{sp.name}</strong>
+                <p className="sv-muted" style={{ margin: 0, lineHeight: 1.55 }}>
+                  {isID ? sp.detailID : sp.detailEN}
+                </p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        {/* 3-Store Portfolio Demo Launchpad */}
+        <section id="demo-sandbox" className="sv-panel sv-landing-cta-band">
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, maxWidth: 640 }}>
+            <h2 style={{ fontSize: 22, fontWeight: 800 }}>
+              {isID ? "Coba simulasi langsung DemoMart Nusantara" : "Explore the live DemoMart Nusantara sandbox"}
+            </h2>
+            <p className="sv-muted" style={{ margin: 0, lineHeight: 1.55 }}>
+              {isID
+                ? "Workspace simulasi berisi 1 DC Pusat dan 3 cabang minimarket (Sudirman, Kemang, Bintaro) lengkap dengan 40 SKU, transaksi 21 hari, batch FEFO, serta mutasi dalam perjalanan. Pilih peran untuk masuk dengan satu klik."
+                : "Pre-seeded with 1 central DC and 3 minimarket branches (Sudirman, Kemang, Bintaro), 40 SKUs, 21 days of POS orders, FEFO lots, and in-transit transfers. Pick a role to sign in."}
+            </p>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <Link href="/login?demo=owner" className="sv-btn sv-btn-primary">
+              {isID ? "Masuk sebagai Owner" : "Sign In as Owner"}
+            </Link>
+            <Link href="/login?demo=manager" className="sv-btn sv-btn-outline">Manager</Link>
+            <Link href="/login?demo=warehouse" className="sv-btn sv-btn-outline">{isID ? "Gudang" : "Warehouse"}</Link>
+            <Link href="/login?demo=accountant" className="sv-btn sv-btn-outline">{isID ? "Akuntan" : "Accountant"}</Link>
+            <a href={posUrl} className="sv-btn sv-btn-subtle">{isID ? "Kasir (POS)" : "POS Cashier"}</a>
+          </div>
+        </section>
+      </main>
+
+      <footer className="sv-landing-footer">
+        <div className="sv-landing-footer-inner">
+          <span className="sv-muted">
+            <strong>Stockvera</strong> | {isID ? "Proyek Portofolio WMS & POS Offline-First (Dwibahasa EN + ID)" : "Composable WMS & Offline-First POS Engineering Portfolio"}
+          </span>
+          <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13 }}>
+            <Link href="/dashboard">{isID ? "Dasbor" : "Dashboard"}</Link>
+            <Link href="/analytics">{isID ? "Analitik Live" : "Live Analytics"}</Link>
+            <Link href="/help">{isID ? "Panduan" : "Guide"}</Link>
+            <Link href="/login">{isID ? "Masuk" : "Sign In"}</Link>
+          </div>
+        </div>
+      </footer>
+
+      <SvScrollHelper locale={locale} />
+    </div>
   );
 }

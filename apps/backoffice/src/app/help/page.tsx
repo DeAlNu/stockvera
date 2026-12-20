@@ -34,7 +34,7 @@ const FLOW_NODES = [
 const MODULE_GUIDES: ModuleGuide[] = [
   {
     id: "home",
-    href: "/",
+    href: "/dashboard",
     badge: "HOME",
     titleEN: "Executive Home & Smart Signals",
     titleID: "Beranda Eksekutif & Sinyal Pintar",
@@ -308,7 +308,7 @@ export default function HelpCenterPage() {
                 className="sv-btn sv-btn-primary"
                 onClick={() => {
                   setTourOpen(true);
-                  router.push("/");
+                  router.push("/dashboard");
                 }}
               >
                 {isID ? "Mulai Tur Sorotan (Spotlight)" : "Start Spotlight Tour"}

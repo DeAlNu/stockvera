@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useAppearance } from "@/components/AppearanceProvider";
 import { SettingsTabs } from "@/components/SettingsTabs";
+import { SvDatePicker } from "@/components/ui/SvDatePicker";
 import { SvSkeletonTable, SvTopProgress } from "@/components/ui/SvLoading";
 import { SvSearchBar } from "@/components/ui/SvSearchBar";
 import { SvSelect } from "@/components/ui/SvSelect";
@@ -280,27 +281,29 @@ export default function StaffAuditPage() {
                   ]}
                 />
               </div>
-              <input
-                type="date"
-                aria-label="From date"
-                className="sv-input sv-mono"
-                style={{ width: 150 }}
+              <SvDatePicker
+                id="audit-from-date"
+                ariaLabel={isID ? "Dari tanggal" : "From date"}
+                locale={locale}
                 value={fromDate}
-                onChange={(e) => {
+                allowClear
+                onChange={(v) => {
                   setPage(1);
-                  setFromDate(e.target.value);
+                  setFromDate(v);
                 }}
+                style={{ width: 165 }}
               />
-              <input
-                type="date"
-                aria-label="To date"
-                className="sv-input sv-mono"
-                style={{ width: 150 }}
+              <SvDatePicker
+                id="audit-to-date"
+                ariaLabel={isID ? "Sampai tanggal" : "To date"}
+                locale={locale}
                 value={toDate}
-                onChange={(e) => {
+                allowClear
+                onChange={(v) => {
                   setPage(1);
-                  setToDate(e.target.value);
+                  setToDate(v);
                 }}
+                style={{ width: 165 }}
               />
               <SvExportMenu
                 disabled={logs.length === 0}

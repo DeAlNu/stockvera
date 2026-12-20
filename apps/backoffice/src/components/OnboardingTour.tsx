@@ -15,7 +15,7 @@ interface TourStep {
 
 const TOUR_STEPS: TourStep[] = [
   {
-    route: "/",
+    route: "/dashboard",
     target: "[data-tour='rail-nav']",
     titleEN: "1. Floating Navigation & Smooth Icons",
     titleID: "1. Navigasi Mengambang & Ikon 3 Kondisi",
@@ -25,7 +25,7 @@ const TOUR_STEPS: TourStep[] = [
       "Menu di sisi kiri menyorot halus saat diarahkan maupun aktif, otomatis menyatu ke navbar (atau menjadi menu burger) saat layar kecil, dan mendukung lompat cepat Ctrl+K.",
   },
   {
-    route: "/",
+    route: "/dashboard",
     target: "[data-tour='smart-signals']",
     titleEN: "2. Live Smart Signals & Stock Alerts",
     titleID: "2. Sinyal Pintar Stok & Kedaluwarsa FEFO",
@@ -35,7 +35,7 @@ const TOUR_STEPS: TourStep[] = [
       "Merah menandakan kondisi kritis (FEFO hampir kedaluwarsa/habis), kuning berarti stok menipis, dan biru menunjukkan mutasi sedang dalam perjalanan ke gerai.",
   },
   {
-    route: "/",
+    route: "/dashboard",
     target: "[data-tour='sales-chart']",
     titleEN: "3. Interactive Charts with Cursor Tooltips",
     titleID: "3. Grafik Interaktif & Tooltip Mengikuti Kursor",
@@ -45,7 +45,7 @@ const TOUR_STEPS: TourStep[] = [
       "Pilih tampilan Bar, Garis, atau Area. Arahkan kursor ke batang atau titik grafik untuk melihat rincian omzet dan laba kotor secara langsung mengikuti kursor.",
   },
   {
-    route: "/",
+    route: "/dashboard",
     target: "[data-tour='pos-button']",
     titleEN: "4. Automatic Online/Offline POS Cashier",
     titleID: "4. Kasir POS Deteksi Koneksi Otomatis",
@@ -55,7 +55,7 @@ const TOUR_STEPS: TourStep[] = [
       "Buka Terminal Kasir POS dari sini. Saat internet putus, transaksi tetap tersimpan aman di perangkat lalu otomatis tersinkron ketika koneksi pulih.",
   },
   {
-    route: "/",
+    route: "/dashboard",
     target: "[data-tour='rail-settings']",
     titleEN: "5. Settings Studio, Audit Logs & Practice Mode",
     titleID: "5. Pengaturan Lengkap, Log Staf & Mode Latihan",

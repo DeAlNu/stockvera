@@ -5,12 +5,13 @@
   },
   "nav": {
     "dashboard": "Dasbor",
+    "analytics": "Analitik Live",
     "catalog": "Katalog & Satuan",
     "wms": "Gudang (WMS)",
     "inventory": "Kartu Stok",
     "pos": "Kasir (POS)",
     "reports": "Laporan & Pajak",
-    "billing": "Paket & Langganan",
+    "billing": "Info Workspace",
     "team": "Tim & Akses",
     "integrations": "API & Webhook",
     "settings": "Pengaturan",
@@ -18,13 +19,14 @@
     "help": "Bantuan & Panduan",
     "short": {
       "dashboard": "Beranda",
+      "analytics": "Analitik",
       "catalog": "Katalog",
       "wms": "Gudang",
       "inventory": "Kartu Stok",
       "reports": "Laporan",
       "settings": "Pengaturan",
       "help": "Bantuan",
-      "billing": "Paket"
+      "billing": "Info"
     }
   },
   "catalog": {
@@ -60,14 +62,14 @@
   },
   "auth": {
     "signInTitle": "Masuk ke Stockvera",
-    "registerTitle": "Buat Workspace (Uji Coba 14 Hari)",
+    "registerTitle": "Buat Workspace Baru",
     "workspaceCode": "Kode Workspace",
     "workspaceName": "Nama Usaha / Workspace",
     "fullName": "Nama Lengkap",
     "email": "Email Kerja",
     "password": "Kata Sandi",
     "signInBtn": "Masuk",
-    "createWorkspaceBtn": "Mulai Trial 14 Hari",
+    "createWorkspaceBtn": "Buat Workspace",
     "switchToRegister": "Usaha baru? Buat workspace sekarang",
     "switchToLogin": "Sudah punya workspace? Masuk",
     "signOut": "Keluar"

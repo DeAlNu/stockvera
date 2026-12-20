@@ -85,6 +85,12 @@ func main() {
 	posHandler := pos.NewHandler(posSvc, extractPrincipal)
 	finSvc := finance.NewService(pgPool)
 	finHandler := finance.NewHandler(finSvc, extractPrincipal)
+	finHandler.SetRoleExtractor(func(reqCtx context.Context) string {
+		if p, ok := middleware.PrincipalFromContext(reqCtx); ok {
+			return p.Role
+		}
+		return ""
+	})
 	billSvc := billing.NewService(pgPool)
 	billHandler := billing.NewHandler(billSvc, extractPrincipal)
 	intSvc := integration.NewService(pgPool)
@@ -163,6 +169,8 @@ func main() {
 		pr.Get("/v1/settings/workspace", prefHandler.GetWorkspaceSettings)
 		pr.With(middleware.RequireRoles("OWNER", "MANAGER")).Put("/v1/settings/workspace", prefHandler.UpdateWorkspaceSettings)
 		pr.Get("/v1/reports/dashboard-summary", finHandler.GetDashboardSummary)
+		pr.With(middleware.RequireRoles("OWNER", "MANAGER", "ACCOUNTANT", "WAREHOUSE")).Get("/v1/analytics/pulse", finHandler.GetAnalyticsPulse)
+		pr.With(middleware.RequireRoles("OWNER", "MANAGER", "ACCOUNTANT", "WAREHOUSE")).Get("/v1/analytics/deep", finHandler.GetDeepAnalytics)
 
 		// Phase 1 Core Catalog, Tax, Pricing & Inventory Ledger Routes
 		pr.Get("/v1/locations", catalogHandler.ListLocations)

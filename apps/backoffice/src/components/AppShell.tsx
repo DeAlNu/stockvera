@@ -6,6 +6,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import { useAppearance } from "@/components/AppearanceProvider";
 import { NavIcon, type NavIconName } from "@/components/NavIcons";
 import { OnboardingTour } from "@/components/OnboardingTour";
+import { SvScrollHelper } from "@/components/ui/SvScrollHelper";
 import { WinterSnowfall } from "@/components/WinterSnowfall";
 
 interface NavItem {
@@ -46,7 +47,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const navItems: NavItem[] = useMemo(() => {
     const base: NavItem[] = [
-      { href: "/", label: dict.nav.dashboard, short: dict.nav.short.dashboard, id: "rail-home", icon: "home" },
+      { href: "/dashboard", label: dict.nav.dashboard, short: dict.nav.short.dashboard, id: "rail-home", icon: "home" },
+      { href: "/analytics", label: dict.nav.analytics, short: dict.nav.short.analytics, id: "rail-analytics", icon: "pulse" },
       { href: "/catalog", label: dict.nav.catalog, short: dict.nav.short.catalog, id: "rail-catalog", icon: "box" },
       { href: "/wms", label: dict.nav.wms, short: dict.nav.short.wms, id: "rail-wms", icon: "truck" },
       { href: "/inventory", label: dict.nav.inventory, short: dict.nav.short.inventory, id: "rail-inventory", icon: "layers" },
@@ -54,17 +56,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       { href: "/settings", label: dict.nav.settings, short: dict.nav.short.settings, id: "rail-settings", icon: "gear" },
       { href: "/help", label: dict.nav.help, short: dict.nav.short.help, id: "rail-help", icon: "help" },
     ];
-    if (workspaceSettings.show_billing_nav) {
-      base.splice(5, 0, {
-        href: "/billing",
-        label: dict.nav.billing,
-        short: dict.nav.short.billing,
-        id: "rail-billing",
-        icon: "card",
-      });
-    }
     return base;
-  }, [dict, workspaceSettings.show_billing_nav]);
+  }, [dict]);
 
   // Priority+ Overflow on Top Pill Navbar: keep up to 6 primary links visible; rest move to "More".
   const maxTopPrimary = 6;
@@ -72,7 +65,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const topOverflowItems = navItems.length > maxTopPrimary ? navItems.slice(maxTopPrimary) : [];
 
   function isNavActive(href: string): boolean {
-    if (href === "/") return pathname === "/";
+    if (href === "/dashboard") return pathname === "/dashboard";
     if (href === "/settings") {
       return pathname.startsWith("/settings") || pathname.startsWith("/team");
     }
@@ -152,6 +145,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       { href: "/team", label: isID ? "Tim & Hak Akses (RBAC)" : "Team & Access Control" },
       { href: "/settings/audit", label: isID ? "Log Aktivitas Staf (Owner)" : "Staff Activity Audit Log" },
       { href: "/settings/integrations", label: isID ? "API & Marketplace" : "API & Marketplaces" },
+      { href: "/", label: isID ? "Halaman Profil & Showcase" : "Product Landing & Showcase" },
     ];
     const all = [
       ...navItems.map((n) => ({ href: n.href, label: n.label })),
@@ -438,6 +432,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ) : null}
 
       {session ? <OnboardingTour /> : null}
+      <SvScrollHelper locale={locale} />
     </div>
   );
 }
