@@ -220,8 +220,12 @@ func (s *Service) GetDeepAnalytics(ctx context.Context, tenantID uuid.UUID, role
 		// 0. Pulse snapshot stamp inside the same repeatable view.
 		var lCnt, oCnt int64
 		var lMax, oMax time.Time
-		_ = tx.QueryRow(ctx, `SELECT COUNT(*), COALESCE(MAX(occurred_at), '1970-01-01'::timestamptz) FROM stock_ledger`).Scan(&lCnt, &lMax)
-		_ = tx.QueryRow(ctx, `SELECT COUNT(*), COALESCE(MAX(occurred_at), '1970-01-01'::timestamptz) FROM sales_orders`).Scan(&oCnt, &oMax)
+		if err := tx.QueryRow(ctx, `SELECT COUNT(*), COALESCE(MAX(occurred_at), '1970-01-01'::timestamptz) FROM stock_ledger`).Scan(&lCnt, &lMax); err != nil {
+			return fmt.Errorf("snapshot ledger: %w", err)
+		}
+		if err := tx.QueryRow(ctx, `SELECT COUNT(*), COALESCE(MAX(occurred_at), '1970-01-01'::timestamptz) FROM sales_orders`).Scan(&oCnt, &oMax); err != nil {
+			return fmt.Errorf("snapshot orders: %w", err)
+		}
 		latest := lMax
 		if oMax.After(latest) {
 			latest = oMax
@@ -230,10 +234,12 @@ func (s *Service) GetDeepAnalytics(ctx context.Context, tenantID uuid.UUID, role
 
 		// Thresholds
 		lowWarnPct, expWarnDays, expCritDays := 150, 30, 7
-		_ = tx.QueryRow(ctx, `
+		if err := tx.QueryRow(ctx, `
 			SELECT low_stock_warn_pct, expiry_warn_days, expiry_critical_days
 			FROM tenant_settings WHERE tenant_id = $1
-		`, tenantID).Scan(&lowWarnPct, &expWarnDays, &expCritDays)
+		`, tenantID).Scan(&lowWarnPct, &expWarnDays, &expCritDays); err != nil && err != pgx.ErrNoRows {
+			return fmt.Errorf("tenant settings: %w", err)
+		}
 
 		// 1. Operational stock health & valuation
 		if err := tx.QueryRow(ctx, `
@@ -263,7 +269,7 @@ func (s *Service) GetDeepAnalytics(ctx context.Context, tenantID uuid.UUID, role
 		}
 		out.Summary.TotalValuation = out.Summary.TotalValuation.Round(2)
 
-		_ = tx.QueryRow(ctx, `
+		if err := tx.QueryRow(ctx, `
 			SELECT
 				COUNT(*) FILTER (WHERE ib.expiry_date <= CURRENT_DATE + make_interval(days => $2)),
 				COUNT(*) FILTER (WHERE ib.expiry_date > CURRENT_DATE + make_interval(days => $2) AND ib.expiry_date <= CURRENT_DATE + make_interval(days => $3))
@@ -272,17 +278,23 @@ func (s *Service) GetDeepAnalytics(ctx context.Context, tenantID uuid.UUID, role
 			WHERE ib.qty_remaining > 0
 			  AND ($1::uuid IS NULL OR ib.location_id = $1::uuid)
 			  AND ($4 = '' OR p.category_name = $4)
-		`, locArg, expCritDays, expWarnDays, catFilter).Scan(&out.Summary.CriticalExpiryCount, &out.StockHealthFunnel.NearFEFO)
+		`, locArg, expCritDays, expWarnDays, catFilter).Scan(&out.Summary.CriticalExpiryCount, &out.StockHealthFunnel.NearFEFO); err != nil {
+			return fmt.Errorf("expiry funnel: %w", err)
+		}
 
-		_ = tx.QueryRow(ctx, `
+		if err := tx.QueryRow(ctx, `
 			SELECT COUNT(*) FROM stock_transfers WHERE status = 'IN_TRANSIT'
-			  AND ($1::uuid IS NULL OR from_location_id = $1::uuid OR to_location_id = $1::uuid)
-		`, locArg).Scan(&out.Summary.InTransitCount)
+			  AND ($1::uuid IS NULL OR source_location_id = $1::uuid OR dest_location_id = $1::uuid)
+		`, locArg).Scan(&out.Summary.InTransitCount); err != nil {
+			return fmt.Errorf("in transit transfers: %w", err)
+		}
 
-		_ = tx.QueryRow(ctx, `
+		if err := tx.QueryRow(ctx, `
 			SELECT COUNT(*) FROM purchase_orders WHERE status IN ('DRAFT', 'APPROVED', 'PARTIALLY_RECEIVED')
 			  AND ($1::uuid IS NULL OR dest_location_id = $1::uuid)
-		`, locArg).Scan(&out.Summary.OpenPOsCount)
+		`, locArg).Scan(&out.Summary.OpenPOsCount); err != nil {
+			return fmt.Errorf("open purchase orders: %w", err)
+		}
 
 		out.StockHealthFunnel = StockHealthFunnel{
 			Healthy:      healthyCount,
@@ -531,16 +543,21 @@ func (s *Service) GetDeepAnalytics(ctx context.Context, tenantID uuid.UUID, role
 			  AND ($4 = '' OR EXISTS (SELECT 1 FROM sales_payments sp WHERE sp.sales_order_id = so.id AND sp.method = $4))
 			GROUP BY 1
 		`, from, to, locArg, payFilter)
-		if err == nil {
-			for hrRows.Next() {
-				var hr, cnt int
-				var rev decimal.Decimal
-				if hrRows.Scan(&hr, &cnt, &rev) == nil && hr >= 0 && hr < 24 {
-					out.HourlyHeatmap[hr] = HourlyMetric{Hour: hr, Orders: cnt, Revenue: rev.Round(2)}
-				}
-			}
-			hrRows.Close()
+		if err != nil {
+			return fmt.Errorf("hourly heatmap: %w", err)
 		}
+		for hrRows.Next() {
+			var hr, cnt int
+			var rev decimal.Decimal
+			if scanErr := hrRows.Scan(&hr, &cnt, &rev); scanErr != nil {
+				hrRows.Close()
+				return scanErr
+			}
+			if hr >= 0 && hr < 24 {
+				out.HourlyHeatmap[hr] = HourlyMetric{Hour: hr, Orders: cnt, Revenue: rev.Round(2)}
+			}
+		}
+		hrRows.Close()
 
 		// 7. Top 15 moving SKUs
 		topRows, err := tx.Query(ctx, `
