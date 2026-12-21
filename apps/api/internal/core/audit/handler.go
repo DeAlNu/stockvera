@@ -18,10 +18,15 @@ type PrincipalExtractor func(ctx context.Context) (userID uuid.UUID, tenantID uu
 type Handler struct {
 	svc              *Service
 	extractPrincipal PrincipalExtractor
+	isProd           bool
 }
 
 func NewHandler(svc *Service, extractPrincipal PrincipalExtractor) *Handler {
 	return &Handler{svc: svc, extractPrincipal: extractPrincipal}
+}
+
+func (h *Handler) SetProductionMode(isProd bool) {
+	h.isProd = isProd
 }
 
 func (h *Handler) ListLogs(w http.ResponseWriter, r *http.Request) {
@@ -110,10 +115,31 @@ func (h *Handler) ArchiveNow(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required", "Autentikasi diperlukan", "Missing session.", "Sesi tidak ditemukan.")
 		return
 	}
-	var req struct {
-		OlderThanDays int `json:"older_than_days"`
+	if h.isProd && h.svc.IsDemoTenant(r.Context(), tenantID) {
+		httpjson.WriteProblem(w, r, http.StatusForbidden, "DEMO_ARCHIVE_SCHEDULED_ONLY",
+			"Scheduled archival only on demo", "Pengarsipan demo hanya terjadwal",
+			"Manual audit archival is disabled on the public demo workspace.",
+			"Pengarsipan log manual dinonaktifkan pada workspace demo publik.")
+		return
 	}
-	_ = httpjson.DecodeJSON(w, r, &req)
+	var req struct {
+		OlderThanDays int  `json:"older_than_days"`
+		Confirm       bool `json:"confirm"`
+	}
+	if err := httpjson.DecodeJSON(w, r, &req); err != nil {
+		httpjson.WriteProblem(w, r, http.StatusBadRequest, "INVALID_JSON",
+			"Invalid JSON", "JSON tidak valid",
+			"Send a valid JSON object containing confirm: true.",
+			"Kirim payload JSON valid dengan confirm: true.")
+		return
+	}
+	if !req.Confirm {
+		httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "CONFIRMATION_REQUIRED",
+			"Explicit confirmation required", "Konfirmasi diperlukan",
+			"Set confirm to true to archive active audit logs.",
+			"Atur confirm ke true untuk mengarsipkan log aktivitas aktif.")
+		return
+	}
 	if req.OlderThanDays < 0 {
 		req.OlderThanDays = 0
 	}

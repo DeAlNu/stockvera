@@ -55,6 +55,10 @@ func TestAPIKeyAuthHMACWebhookDispatchAndRLSIsolation(t *testing.T) {
 	}
 
 	svc := integration.NewService(appPool)
+	svc.SetAllowPrivateTargetsForTest(true)
+	if _, err := svc.CreateAPIKey(ctx, tenantID, "Bad Scope Key", []string{"admin:*"}); err == nil {
+		t.Fatalf("expected arbitrary scope admin:* to be rejected")
+	}
 	createdKey, err := svc.CreateAPIKey(ctx, tenantID, "ERP Sync Key", []string{"inventory:read"})
 	if err != nil {
 		t.Fatalf("create api key: %v", err)
@@ -85,6 +89,7 @@ func TestAPIKeyAuthHMACWebhookDispatchAndRLSIsolation(t *testing.T) {
 	whSecret = ep.Secret
 
 	dispatcher := integration.NewDispatcher(appPool, nil)
+	dispatcher.SetAllowPrivateTargetsForTest(true)
 	if _, err := svc.EnqueueTestEvent(ctx, tenantID, dispatcher); err != nil {
 		t.Fatalf("enqueue test event: %v", err)
 	}

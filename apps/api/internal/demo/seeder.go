@@ -551,6 +551,19 @@ func (s *Seeder) SeedWorkspaceSimulation(ctx context.Context, tenantID, ownerID 
 		{locIDs["ST-02"], reg2, cashier2ID, "KMG", []string{"IND-ST", "MNY-2L", "GUL-1KG", "TEH-350", "KOPI-RTD", "YOG-120", "BSK-130", "DTR-800", "SBN-450", "KJU-165"}},
 		{locIDs["ST-03"], reg3, cashier3ID, "BNT", []string{"TPG-1KG", "KCP-550", "SAO-340", "AIR-1500", "ISO-500", "SUSU-COK", "SNK-CHZ", "WFR-145", "PST-190", "ROT-CKL"}},
 	}
+	// Bind each cashier account to their assigned branch store (F2-05).
+	_ = db.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		for _, br := range branches {
+			if br.cashierID != uuid.Nil && br.locID != uuid.Nil {
+				_, _ = tx.Exec(ctx, `
+					INSERT INTO user_location_assignments (tenant_id, user_id, location_id)
+					VALUES ($1, $2, $3)
+					ON CONFLICT DO NOTHING
+				`, tenantID, br.cashierID, br.locID)
+			}
+		}
+		return nil
+	})
 	payMethods := []string{"CASH", "QRIS_DYNAMIC", "QRIS_STATIC", "CARD_EDC"}
 
 	for bIdx, br := range branches {

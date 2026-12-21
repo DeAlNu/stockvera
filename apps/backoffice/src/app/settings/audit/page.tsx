@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useAppearance } from "@/components/AppearanceProvider";
 import { SettingsTabs } from "@/components/SettingsTabs";
+import { SvConfirmModal } from "@/components/ui/SvConfirmModal";
 import { SvDatePicker } from "@/components/ui/SvDatePicker";
 import { SvSkeletonTable, SvTopProgress } from "@/components/ui/SvLoading";
 import { SvSearchBar } from "@/components/ui/SvSearchBar";
@@ -49,6 +50,7 @@ export default function StaffAuditPage() {
   const [initialLoaded, setInitialLoaded] = useState(false);
   const [fetching, setFetching] = useState(false);
   const [archiving, setArchiving] = useState(false);
+  const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -122,6 +124,7 @@ export default function StaffAuditPage() {
 
   async function handleArchiveNow() {
     if (!token) return;
+    setArchiveConfirmOpen(false);
     setArchiving(true);
     setStatusMsg(null);
     setErrorMsg(null);
@@ -208,7 +211,7 @@ export default function StaffAuditPage() {
               id="btn-archive-audit-now"
               className="sv-btn sv-btn-primary"
               disabled={archiving}
-              onClick={() => void handleArchiveNow()}
+              onClick={() => setArchiveConfirmOpen(true)}
             >
               {archiving ? dict.audit.archiving : dict.audit.archiveNowBtn}
             </button>
@@ -434,6 +437,20 @@ export default function StaffAuditPage() {
           </section>
         </div>
       )}
+      <SvConfirmModal
+        open={archiveConfirmOpen}
+        title={isID ? "Konfirmasi Arsip Log Aktivitas" : "Confirm Audit Log Archival"}
+        description={
+          isID
+            ? "Semua log aktivitas staf aktif saat ini akan diringkas dan dipindahkan ke arsip terkompresi. Data tetap tersimpan utuh di tabel arsip."
+            : "All currently active staff audit entries will be summarized and moved into the compressed archive table. Records remain intact."
+        }
+        confirmLabel={dict.audit.archiveNowBtn}
+        cancelLabel={isID ? "Batal" : "Cancel"}
+        busy={archiving}
+        onConfirm={() => void handleArchiveNow()}
+        onCancel={() => setArchiveConfirmOpen(false)}
+      />
     </AppShell>
   );
 }

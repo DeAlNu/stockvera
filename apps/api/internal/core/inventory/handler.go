@@ -21,16 +21,24 @@ import (
 // PrincipalExtractor decouples handlers from middleware cycles.
 type PrincipalExtractor func(ctx context.Context) (userID uuid.UUID, tenantID uuid.UUID, ok bool)
 
+// RoleExtractor returns the authenticated user's role code.
+type RoleExtractor func(ctx context.Context) string
+
 // Handler serves stock balances, immutable stock ledger, and inventory movement endpoints.
 type Handler struct {
 	pool             *pgxpool.Pool
 	ledger           *LedgerService
 	extractPrincipal PrincipalExtractor
+	extractRole      RoleExtractor
 }
 
 // NewHandler initializes an inventory Handler.
 func NewHandler(pool *pgxpool.Pool, ledger *LedgerService, extractPrincipal PrincipalExtractor) *Handler {
 	return &Handler{pool: pool, ledger: ledger, extractPrincipal: extractPrincipal}
+}
+
+func (h *Handler) SetRoleExtractor(fn RoleExtractor) {
+	h.extractRole = fn
 }
 
 type balanceView struct {
@@ -181,6 +189,13 @@ func (h *Handler) ListBalances(w http.ResponseWriter, r *http.Request) {
 	if items == nil {
 		items = []balanceView{}
 	}
+	if h.extractRole != nil && h.extractRole(r.Context()) == "CASHIER" {
+		totalValuation = decimal.Zero
+		for i := range items {
+			items[i].AvgCost = decimal.Zero
+			items[i].Valuation = decimal.Zero
+		}
+	}
 	totalPages := 1
 	if total > 0 {
 		totalPages = (total + pageSize - 1) / pageSize
@@ -295,6 +310,12 @@ func (h *Handler) ListLedger(w http.ResponseWriter, r *http.Request) {
 	}
 	if items == nil {
 		items = []ledgerView{}
+	}
+	if h.extractRole != nil && h.extractRole(r.Context()) == "CASHIER" {
+		for i := range items {
+			items[i].UnitCost = decimal.Zero
+			items[i].TotalCostDelta = decimal.Zero
+		}
 	}
 	totalPages := 1
 	if total > 0 {

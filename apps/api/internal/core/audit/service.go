@@ -23,6 +23,14 @@ func NewService(pool *pgxpool.Pool) *Service {
 	return &Service{pool: pool}
 }
 
+func (s *Service) IsDemoTenant(ctx context.Context, tenantID uuid.UUID) bool {
+	var isDemo bool
+	_ = db.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT COALESCE(is_demo, FALSE) FROM tenants WHERE id = $1`, tenantID).Scan(&isDemo)
+	})
+	return isDemo
+}
+
 type LogEntry struct {
 	ID           uuid.UUID       `json:"id"`
 	ActorUserID  *uuid.UUID      `json:"actor_user_id,omitempty"`

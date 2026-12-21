@@ -5,6 +5,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,15 +27,39 @@ type memLockout struct {
 	expiresAt   time.Time
 }
 
-// RateLimiter provides Redis-backed sliding/fixed-window IP rate limiting and
-// per-account brute-force lockout protection, with an in-memory fallback when
-// Redis is nil or temporarily unavailable.
+var trustedProxyPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("127.0.0.0/8"),
+	netip.MustParsePrefix("10.0.0.0/8"),
+	netip.MustParsePrefix("172.16.0.0/12"),
+	netip.MustParsePrefix("192.168.0.0/16"),
+	netip.MustParsePrefix("::1/128"),
+	netip.MustParsePrefix("fc00::/7"),
+}
+
+func isTrustedProxyIP(raw string) bool {
+	addr, err := netip.ParseAddr(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	addr = addr.Unmap()
+	for _, p := range trustedProxyPrefixes {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+// RateLimiter provides Redis-backed sliding/fixed-window IP rate limiting,
+// per-account brute-force lockout protection, and logged-out JWT JTI denylisting,
+// with an in-memory fallback when Redis is nil or temporarily unavailable.
 type RateLimiter struct {
 	rdb *redis.Client
 
 	mu       sync.Mutex
 	buckets  map[string]memBucket
 	lockouts map[string]memLockout
+	denied   map[string]time.Time
 }
 
 // NewRateLimiter constructs a RateLimiter. Pass nil rdb for in-memory-only tests.
@@ -43,25 +68,46 @@ func NewRateLimiter(rdb *redis.Client) *RateLimiter {
 		rdb:      rdb,
 		buckets:  make(map[string]memBucket),
 		lockouts: make(map[string]memLockout),
+		denied:   make(map[string]time.Time),
 	}
 }
 
-// ClientIP extracts the caller IP address safely.
+// ClientIP extracts the real caller IP safely. Forwarded headers (X-Real-IP, X-Forwarded-For)
+// are honored ONLY when the direct TCP peer belongs to a trusted private/loopback proxy subnet.
 func ClientIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		first := strings.TrimSpace(strings.Split(xff, ",")[0])
-		if first != "" {
-			return first
+	remoteHost := strings.TrimSpace(r.RemoteAddr)
+	if h, _, err := net.SplitHostPort(remoteHost); err == nil && h != "" {
+		remoteHost = h
+	}
+	if !isTrustedProxyIP(remoteHost) {
+		return remoteHost
+	}
+
+	if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
+		if addr, err := netip.ParseAddr(xri); err == nil {
+			return addr.Unmap().String()
 		}
 	}
-	if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
-		return xri
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		parts := strings.Split(xff, ",")
+		// Walk right-to-left to pick the closest untrusted client IP appended by our proxy.
+		for i := len(parts) - 1; i >= 0; i-- {
+			cand := strings.TrimSpace(parts[i])
+			if addr, err := netip.ParseAddr(cand); err == nil {
+				u := addr.Unmap().String()
+				if !isTrustedProxyIP(u) {
+					return u
+				}
+			}
+		}
+		if len(parts) > 0 {
+			first := strings.TrimSpace(parts[0])
+			if addr, err := netip.ParseAddr(first); err == nil {
+				return addr.Unmap().String()
+			}
+		}
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err == nil && host != "" {
-		return host
-	}
-	return r.RemoteAddr
+	return remoteHost
 }
 
 // Allow increments the counter for key within window and reports whether the request is permitted.
@@ -96,7 +142,6 @@ func (rl *RateLimiter) Allow(ctx context.Context, key string, maxReq int, window
 		}
 	}
 
-	// In-memory fallback
 	now := time.Now()
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
@@ -249,4 +294,50 @@ func (rl *RateLimiter) ClearFailures(ctx context.Context, key string) {
 	rl.mu.Lock()
 	delete(rl.lockouts, key)
 	rl.mu.Unlock()
+}
+
+// DenyJTI adds a revoked JWT ID to the denylist for ttl so logged-out access tokens stop working immediately.
+func (rl *RateLimiter) DenyJTI(ctx context.Context, jti string, ttl time.Duration) {
+	if rl == nil || jti == "" || ttl <= 0 {
+		return
+	}
+	if rl.rdb != nil {
+		_ = rl.rdb.Set(ctx, "sv:deny:jti:"+jti, "1", ttl).Err()
+	}
+	rl.mu.Lock()
+	if len(rl.denied) > 10000 {
+		now := time.Now()
+		for k, exp := range rl.denied {
+			if now.After(exp) {
+				delete(rl.denied, k)
+			}
+		}
+	}
+	rl.denied[jti] = time.Now().Add(ttl)
+	rl.mu.Unlock()
+}
+
+// IsJTIDenied reports whether a JWT ID has been explicitly revoked on logout.
+func (rl *RateLimiter) IsJTIDenied(ctx context.Context, jti string) bool {
+	if rl == nil || jti == "" {
+		return false
+	}
+	if rl.rdb != nil {
+		exists, err := rl.rdb.Exists(ctx, "sv:deny:jti:"+jti).Result()
+		if err == nil {
+			return exists > 0
+		}
+	}
+	now := time.Now()
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	exp, ok := rl.denied[jti]
+	if !ok {
+		return false
+	}
+	if now.After(exp) {
+		delete(rl.denied, jti)
+		return false
+	}
+	return true
 }

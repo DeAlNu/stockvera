@@ -56,9 +56,21 @@ export default function LandingShowcasePage() {
   const [stageTab, setStageTab] = useState<StageTab>("flow");
   const snowActive = appearance.theme_preset === "winter" && appearance.glass_custom_config?.snow_enabled !== false;
   const posUrl = process.env.NEXT_PUBLIC_POS_URL ?? "/pos";
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "Stockvera",
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "Web",
+    url: "https://stockvera.dealnu.web.id",
+    description:
+      "Composable Multi-Tenant WMS and Offline-First POS engineering portfolio built with Go 1.24, PostgreSQL 17 FORCE RLS, Redis 7, and Next.js 15.",
+    author: { "@type": "Person", url: "https://dealnu.web.id" },
+  };
 
   return (
     <div className="sv-landing-root">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <WinterSnowfall enabled={snowActive} />
 
       <header className="sv-landing-header">

@@ -11,10 +11,38 @@ const plusJakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-ja
 const ibmPlex = IBM_Plex_Sans({ subsets: ["latin"], variable: "--font-ibm", weight: ["400", "500", "600", "700"] });
 
 export const metadata: Metadata = {
-  title: "Stockvera Backoffice | WMS & Unified Operations",
-  description: "Composable Multi-Tenant WMS & Offline-First POS SaaS",
+  metadataBase: new URL("https://stockvera.dealnu.web.id"),
+  title: {
+    default: "Stockvera: Multi-Tenant WMS & Offline-First POS",
+    template: "%s | Stockvera",
+  },
+  description:
+    "Engineering portfolio unifying Warehouse Management (WMS), immutable stock ledger, real-time operational analytics, and Offline-First POS PWA on Go 1.24 and PostgreSQL 17 RLS.",
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    siteName: "Stockvera",
+    title: "Stockvera: Multi-Tenant WMS & Offline-First POS",
+    description:
+      "Composable WMS, immutable moving-WAC stock ledger, live analytics, and Offline-First POS PWA built with Go 1.24, PostgreSQL 17 RLS, and Next.js 15.",
+    url: "https://stockvera.dealnu.web.id",
+    locale: "en_US",
+    alternateLocale: ["id_ID"],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Stockvera: Multi-Tenant WMS & Offline-First POS",
+    description:
+      "Every unit from warehouse to checkout accounted for on one synced PostgreSQL RLS ledger.",
+  },
   icons: {
-    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "32x32" },
+    ],
+    apple: [{ url: "/apple-icon.png", sizes: "180x180" }],
     shortcut: "/icon.svg",
   },
 };

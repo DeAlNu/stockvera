@@ -1300,21 +1300,28 @@ button:disabled, input:disabled {
 .sv-theme-dot-row {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 6px;
+  gap: 10px;
+  padding: 6px 10px;
   border-radius: 999px;
   border: 1px solid var(--sv-border);
   background: var(--sv-subtle);
 }
 
 .sv-theme-dot {
-  width: 16px;
-  height: 16px;
+  position: relative;
+  width: 18px;
+  height: 18px;
   border-radius: 999px;
   border: 1.5px solid var(--sv-border-strong);
   cursor: pointer;
   padding: 0;
   transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+.sv-theme-dot::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
 }
 
 .sv-theme-dot:hover {
@@ -1762,4 +1769,25 @@ button:disabled, input:disabled {
 .sv-live-dot.is-on {
   background: var(--sv-emerald);
   animation: svPulseDot 2s ease-in-out infinite;
+}
+
+/* v1.9 Accessibility: Focus Visibility & Reduced Motion (A11Y-03) */
+.sv-btn:focus-visible,
+.sv-chip:focus-visible,
+.sv-input:focus-visible,
+.sv-select-trigger:focus-visible,
+.sv-theme-dot:focus-visible,
+.sv-scroll-btn:focus-visible,
+a:focus-visible {
+  outline: 3px solid var(--sv-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

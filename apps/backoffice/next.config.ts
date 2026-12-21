@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   ...(process.env.NEXT_STANDALONE === "true" ? { output: "standalone" as const } : {}),
   transpilePackages: ["@stockvera/design-tokens", "@stockvera/i18n"],
   async headers() {

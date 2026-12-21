@@ -71,26 +71,34 @@ func main() {
 		return p.UserID, p.TenantID, true
 	}
 
-	rateLimiter := middleware.NewRateLimiter(rdb)
-	tokenSvc := auth.NewTokenService(cfg.JWTSecret, cfg.AccessTokenTTL, cfg.RefreshTokenTTL)
-	authHandler := auth.NewHandler(pgPool, tokenSvc, extractPrincipal)
-	authHandler.SetRateLimiter(rateLimiter)
-	prefHandler := preferences.NewHandler(pgPool, extractPrincipal)
-	catalogHandler := catalog.NewHandler(pgPool, extractPrincipal)
-	ledgerSvc := inventory.NewLedgerService(pgPool)
-	invHandler := inventory.NewHandler(pgPool, ledgerSvc, extractPrincipal)
-	wmsSvc := wms.NewService(pgPool, ledgerSvc)
-	wmsHandler := wms.NewHandler(wmsSvc, extractPrincipal)
-	posSvc := pos.NewService(pgPool, ledgerSvc)
-	posHandler := pos.NewHandler(posSvc, extractPrincipal)
-	finSvc := finance.NewService(pgPool)
-	finHandler := finance.NewHandler(finSvc, extractPrincipal)
-	finHandler.SetRoleExtractor(func(reqCtx context.Context) string {
+	extractRole := func(reqCtx context.Context) string {
 		if p, ok := middleware.PrincipalFromContext(reqCtx); ok {
 			return p.Role
 		}
 		return ""
-	})
+	}
+	isProd := cfg.AppEnv == "production"
+
+	rateLimiter := middleware.NewRateLimiter(rdb)
+	tokenSvc := auth.NewTokenService(cfg.JWTSecret, cfg.AccessTokenTTL, cfg.RefreshTokenTTL)
+	authHandler := auth.NewHandler(pgPool, tokenSvc, extractPrincipal)
+	authHandler.SetRateLimiter(rateLimiter)
+	authHandler.SetJTIDenylister(rateLimiter)
+	authHandler.SetClientIPFunc(middleware.ClientIP)
+	prefHandler := preferences.NewHandler(pgPool, extractPrincipal)
+	catalogHandler := catalog.NewHandler(pgPool, extractPrincipal)
+	ledgerSvc := inventory.NewLedgerService(pgPool)
+	invHandler := inventory.NewHandler(pgPool, ledgerSvc, extractPrincipal)
+	invHandler.SetRoleExtractor(extractRole)
+	wmsSvc := wms.NewService(pgPool, ledgerSvc)
+	wmsHandler := wms.NewHandler(wmsSvc, extractPrincipal)
+	posSvc := pos.NewService(pgPool, ledgerSvc)
+	posHandler := pos.NewHandler(posSvc, extractPrincipal)
+	posHandler.SetRoleExtractor(extractRole)
+	posHandler.SetProductionMode(isProd)
+	finSvc := finance.NewService(pgPool)
+	finHandler := finance.NewHandler(finSvc, extractPrincipal)
+	finHandler.SetRoleExtractor(extractRole)
 	billSvc := billing.NewService(pgPool)
 	billHandler := billing.NewHandler(billSvc, extractPrincipal)
 	intSvc := integration.NewService(pgPool)
@@ -98,20 +106,33 @@ func main() {
 	intHandler := integration.NewHandler(intSvc, intDispatcher, extractPrincipal)
 	teamSvc := team.NewService(pgPool)
 	teamHandler := team.NewHandler(teamSvc, extractPrincipal)
+	teamHandler.SetRoleExtractor(extractRole)
 	demoSeeder := demo.NewSeeder(pgPool, ledgerSvc, teamSvc, wmsSvc, posSvc, billSvc, intSvc)
 	demoHandler := demo.NewHandler(demoSeeder, extractPrincipal)
+	demoHandler.SetProductionMode(isProd)
 	auditSvc := audit.NewService(pgPool)
 	auditHandler := audit.NewHandler(auditSvc, extractPrincipal)
+	auditHandler.SetProductionMode(isProd)
 
 	r := chi.NewRouter()
 	r.Use(chimw.RequestID)
-	r.Use(chimw.RealIP)
 	r.Use(chimw.Recoverer)
 	r.Use(chimw.Compress(5))
 	r.Use(middleware.SecurityHeaders)
 	r.Use(middleware.CORS(cfg.CORSAllowedOrigins))
 	r.Use(middleware.Locale)
 	r.Use(rateLimiter.LimitByIP("global", 180, time.Minute))
+
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		httpjson.WriteProblem(w, r, http.StatusNotFound, "NOT_FOUND",
+			"Endpoint not found", "Endpoint tidak ditemukan",
+			"The requested API route does not exist.", "Rute API yang diminta tidak ditemukan.")
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+		httpjson.WriteProblem(w, r, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED",
+			"Method not allowed", "Metode tidak diizinkan",
+			"This HTTP method is not supported on this route.", "Metode HTTP ini tidak didukung pada rute tersebut.")
+	})
 
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "stockvera-api"})
@@ -149,6 +170,7 @@ func main() {
 
 	r.With(rateLimiter.LimitByIP("register", 5, 15*time.Minute)).Post("/v1/auth/register", authHandler.Register)
 	r.With(rateLimiter.LimitByIP("login", 12, time.Minute)).Post("/v1/auth/login", authHandler.Login)
+	r.With(rateLimiter.LimitByIP("demo-session", 30, time.Minute)).Post("/v1/demo/session", authHandler.DemoSession)
 	r.With(rateLimiter.LimitByIP("refresh", 30, time.Minute)).Post("/v1/auth/refresh", authHandler.Refresh)
 	r.Post("/v1/auth/logout", authHandler.Logout)
 
@@ -158,7 +180,7 @@ func main() {
 	})
 
 	r.Group(func(pr chi.Router) {
-		pr.Use(middleware.Authenticate(tokenSvc))
+		pr.Use(middleware.AuthenticateWithDenylist(tokenSvc, rateLimiter))
 		pr.Use(audit.Middleware(auditSvc, logger))
 
 		pr.Get("/v1/auth/me", authHandler.Me)
@@ -168,7 +190,7 @@ func main() {
 		pr.Put("/v1/preferences/ux", prefHandler.UpdateUXPreferences)
 		pr.Get("/v1/settings/workspace", prefHandler.GetWorkspaceSettings)
 		pr.With(middleware.RequireRoles("OWNER", "MANAGER")).Put("/v1/settings/workspace", prefHandler.UpdateWorkspaceSettings)
-		pr.Get("/v1/reports/dashboard-summary", finHandler.GetDashboardSummary)
+		pr.With(middleware.RequireRoles("OWNER", "MANAGER", "ACCOUNTANT", "WAREHOUSE")).Get("/v1/reports/dashboard-summary", finHandler.GetDashboardSummary)
 		pr.With(middleware.RequireRoles("OWNER", "MANAGER", "ACCOUNTANT", "WAREHOUSE")).Get("/v1/analytics/pulse", finHandler.GetAnalyticsPulse)
 		pr.With(middleware.RequireRoles("OWNER", "MANAGER", "ACCOUNTANT", "WAREHOUSE")).Get("/v1/analytics/deep", finHandler.GetDeepAnalytics)
 
@@ -178,6 +200,8 @@ func main() {
 		pr.Get("/v1/tax-profiles", catalogHandler.ListTaxProfiles)
 		pr.Get("/v1/products", catalogHandler.ListProducts)
 		pr.With(middleware.RequireRoles("OWNER", "MANAGER", "WAREHOUSE")).Post("/v1/products", catalogHandler.CreateProduct)
+		pr.With(middleware.RequireRoles("OWNER", "MANAGER", "WAREHOUSE")).Patch("/v1/products/{id}", catalogHandler.UpdateProduct)
+		pr.With(middleware.RequireRoles("OWNER", "MANAGER", "WAREHOUSE")).Post("/v1/products/{id}/archive", catalogHandler.ArchiveProduct)
 		pr.With(middleware.RequireRoles("OWNER", "MANAGER", "WAREHOUSE")).Post("/v1/products/import-csv", catalogHandler.ImportCSV)
 		pr.Post("/v1/pricing/quote", catalogHandler.QuotePrice)
 
@@ -222,7 +246,7 @@ func main() {
 			posr.Get("/sync/pull", posHandler.SyncPull)
 			posr.Post("/sync/push", posHandler.SyncPush)
 			posr.Get("/orders", posHandler.ListOrders)
-			posr.Put("/supervisor-pin", posHandler.SetSupervisorPIN)
+			posr.With(middleware.RequireRoles("OWNER", "MANAGER")).Put("/supervisor-pin", posHandler.SetSupervisorPIN)
 			posr.With(rateLimiter.LimitByIP("pos-return", 10, time.Minute)).Post("/orders/{id}/return", posHandler.ReturnOrder)
 			posr.Post("/qris/create", posHandler.CreateQRISIntent)
 			posr.Post("/qris/{id}/simulate-paid", posHandler.SimulateQRISPaid)

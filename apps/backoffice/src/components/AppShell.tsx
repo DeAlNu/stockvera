@@ -6,6 +6,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import { useAppearance } from "@/components/AppearanceProvider";
 import { NavIcon, type NavIconName } from "@/components/NavIcons";
 import { OnboardingTour } from "@/components/OnboardingTour";
+import { SvConfirmModal } from "@/components/ui/SvConfirmModal";
 import { SvScrollHelper } from "@/components/ui/SvScrollHelper";
 import { WinterSnowfall } from "@/components/WinterSnowfall";
 
@@ -27,6 +28,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState("");
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [isCompact, setIsCompact] = useState(false);
 
   const railRef = useRef<HTMLDivElement>(null);
@@ -46,18 +48,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   });
 
   const navItems: NavItem[] = useMemo(() => {
+    const role = session?.user?.role_code;
+    const isCashier = role === "CASHIER";
     const base: NavItem[] = [
-      { href: "/dashboard", label: dict.nav.dashboard, short: dict.nav.short.dashboard, id: "rail-home", icon: "home" },
-      { href: "/analytics", label: dict.nav.analytics, short: dict.nav.short.analytics, id: "rail-analytics", icon: "pulse" },
+      ...(isCashier
+        ? []
+        : [
+            { href: "/dashboard", label: dict.nav.dashboard, short: dict.nav.short.dashboard, id: "rail-home", icon: "home" as NavIconName },
+            { href: "/analytics", label: dict.nav.analytics, short: dict.nav.short.analytics, id: "rail-analytics", icon: "pulse" as NavIconName },
+          ]),
       { href: "/catalog", label: dict.nav.catalog, short: dict.nav.short.catalog, id: "rail-catalog", icon: "box" },
-      { href: "/wms", label: dict.nav.wms, short: dict.nav.short.wms, id: "rail-wms", icon: "truck" },
+      ...(isCashier ? [] : [{ href: "/wms", label: dict.nav.wms, short: dict.nav.short.wms, id: "rail-wms", icon: "truck" as NavIconName }]),
       { href: "/inventory", label: dict.nav.inventory, short: dict.nav.short.inventory, id: "rail-inventory", icon: "layers" },
-      { href: "/reports", label: dict.nav.reports, short: dict.nav.short.reports, id: "rail-reports", icon: "chart" },
+      ...(isCashier ? [] : [{ href: "/reports", label: dict.nav.reports, short: dict.nav.short.reports, id: "rail-reports", icon: "chart" as NavIconName }]),
       { href: "/settings", label: dict.nav.settings, short: dict.nav.short.settings, id: "rail-settings", icon: "gear" },
       { href: "/help", label: dict.nav.help, short: dict.nav.short.help, id: "rail-help", icon: "help" },
     ];
     return base;
-  }, [dict]);
+  }, [dict, session?.user?.role_code]);
 
   // Priority+ Overflow on Top Pill Navbar: keep up to 6 primary links visible; rest move to "More".
   const maxTopPrimary = 6;
@@ -157,6 +165,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [navItems, cmdQuery, isID]);
 
   async function handleSignOut() {
+    setLogoutConfirmOpen(false);
     await signOut();
     router.push("/login");
   }
@@ -324,7 +333,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {locale.toUpperCase()} | {locale === "en" ? "ID" : "EN"}
               </button>
               {session ? (
-                <button type="button" className="sv-btn sv-btn-outline" id="btn-sign-out" onClick={handleSignOut}>
+                <button type="button" className="sv-btn sv-btn-outline" id="btn-sign-out" onClick={() => setLogoutConfirmOpen(true)}>
                   {dict.auth.signOut}
                 </button>
               ) : (
@@ -433,6 +442,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {session ? <OnboardingTour /> : null}
       <SvScrollHelper locale={locale} />
+      <SvConfirmModal
+        open={logoutConfirmOpen}
+        title={isID ? "Konfirmasi Keluar" : "Confirm Sign Out"}
+        description={
+          isID
+            ? "Apakah Anda yakin ingin keluar dari sesi Backoffice Stockvera ini? Token akses akan langsung dicabut."
+            : "Are you sure you want to sign out of this Backoffice session? Your access token will be revoked immediately."
+        }
+        confirmLabel={dict.auth.signOut}
+        cancelLabel={isID ? "Batal" : "Cancel"}
+        onConfirm={() => void handleSignOut()}
+        onCancel={() => setLogoutConfirmOpen(false)}
+      />
     </div>
   );
 }

@@ -10,6 +10,7 @@ import {
   getStoredAccessToken,
   getUXPreferences,
   getWorkspaceSettings,
+  hasSessionHint,
   logoutWorkspace,
   setStoredAccessToken,
   tryRefreshAccessToken,
@@ -158,7 +159,7 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
     }
   }, []);
 
-  // Listen to single-flight silent token refreshes dispatched by api.ts.
+  // Listen to single-flight silent token refreshes and cross-tab logouts dispatched by api.ts.
   useEffect(() => {
     function onRefreshed(ev: Event) {
       const custom = ev as CustomEvent<SessionData>;
@@ -166,8 +167,18 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
         setSession(custom.detail);
       }
     }
+    function onSignedOut() {
+      setSession(null);
+      setTourOpen(false);
+      setPracticeScenario("none");
+      setIdleWarnSec(null);
+    }
     window.addEventListener("stockvera:token-refreshed", onRefreshed);
-    return () => window.removeEventListener("stockvera:token-refreshed", onRefreshed);
+    window.addEventListener("stockvera:signed-out", onSignedOut);
+    return () => {
+      window.removeEventListener("stockvera:token-refreshed", onRefreshed);
+      window.removeEventListener("stockvera:signed-out", onSignedOut);
+    };
   }, []);
 
   useEffect(() => {
@@ -189,7 +200,11 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
 
     const token = getStoredAccessToken();
     if (!token) {
-      // Attempt silent cookie recovery for device_remember sessions when localStorage was cleared.
+      // BUG-03: Only attempt cookie refresh when sv_has_session hint cookie exists (zero 401 console noise for anonymous visitors).
+      if (!hasSessionHint()) {
+        setHydrated(true);
+        return;
+      }
       tryRefreshAccessToken()
         .then((fresh) => {
           if (!fresh) return;

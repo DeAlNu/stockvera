@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"slices"
 	"time"
 
@@ -34,9 +35,10 @@ type targetEndpoint struct {
 
 // Dispatcher claims pending outbox_events and signs/delivers outgoing webhooks under tenant RLS.
 type Dispatcher struct {
-	pool   *pgxpool.Pool
-	client *http.Client
-	logger *slog.Logger
+	pool         *pgxpool.Pool
+	client       *http.Client
+	logger       *slog.Logger
+	allowPrivate bool
 }
 
 func NewDispatcher(pool *pgxpool.Pool, logger *slog.Logger) *Dispatcher {
@@ -44,12 +46,19 @@ func NewDispatcher(pool *pgxpool.Pool, logger *slog.Logger) *Dispatcher {
 		logger = slog.New(slog.NewJSONHandler(io.Discard, nil))
 	}
 	return &Dispatcher{
-		pool: pool,
-		client: &http.Client{
-			Timeout: 10 * time.Second,
-		},
+		pool:   pool,
+		client: NewSafeWebhookHTTPClient(false),
 		logger: logger,
 	}
+}
+
+// SetAllowPrivateTargetsForTest toggles SSRF blocking ONLY for local httptest integration tests.
+func (d *Dispatcher) SetAllowPrivateTargetsForTest(allow bool) {
+	if os.Getenv("APP_ENV") == "production" {
+		return
+	}
+	d.allowPrivate = allow
+	d.client = NewSafeWebhookHTTPClient(allow)
 }
 
 // ProcessOnce claims up to 25 ready outbox events, delivers matching HMAC webhooks, and updates outbox status.
@@ -83,15 +92,15 @@ func (d *Dispatcher) ProcessOnce(ctx context.Context) (int, error) {
 	return processed, nil
 }
 
-// ProcessTenantEvent immediately processes a single newly enqueued outbox event for one tenant under RLS.
+// ProcessTenantEvent atomically claims and processes a single newly enqueued outbox event for one tenant under RLS.
 func (d *Dispatcher) ProcessTenantEvent(ctx context.Context, tenantID, eventID uuid.UUID) error {
 	var evt claimedOutboxEvent
 	err := db.WithTenantTx(ctx, d.pool, tenantID, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `
-			SELECT id, tenant_id, event_type, payload, retry_count
-			FROM outbox_events
-			WHERE id = $1 AND tenant_id = $2 AND status = 'PENDING'
-			FOR UPDATE
+			UPDATE outbox_events
+			SET next_retry_at = NOW() + INTERVAL '90 seconds'
+			WHERE id = $1 AND tenant_id = $2 AND status = 'PENDING' AND next_retry_at <= NOW()
+			RETURNING id, tenant_id, event_type, payload, retry_count
 		`, eventID, tenantID).Scan(&evt.ID, &evt.TenantID, &evt.EventType, &evt.Payload, &evt.RetryCount)
 	})
 	if err != nil {
@@ -147,13 +156,16 @@ func (d *Dispatcher) deliverEvent(ctx context.Context, evt claimedOutboxEvent) e
 		ts := time.Now().UTC().Unix()
 		sig := SignWebhookPayload(ep.Secret, ts, envelope)
 
-		req, reqErr := http.NewRequestWithContext(ctx, http.MethodPost, ep.URL, bytes.NewReader(envelope))
 		var statusCode *int
 		var respBodyStr string
 		var errMsg *string
 
-		if reqErr != nil {
-			msg := reqErr.Error()
+		if valErr := ValidateWebhookURL(ep.URL, false, d.allowPrivate); valErr != nil {
+			msg := sanitizeDeliveryError(valErr)
+			errMsg = &msg
+			anyFailed = true
+		} else if req, reqErr := http.NewRequestWithContext(ctx, http.MethodPost, ep.URL, bytes.NewReader(envelope)); reqErr != nil {
+			msg := sanitizeDeliveryError(reqErr)
 			errMsg = &msg
 			anyFailed = true
 		} else {
@@ -165,16 +177,17 @@ func (d *Dispatcher) deliverEvent(ctx context.Context, evt claimedOutboxEvent) e
 
 			resp, doErr := d.client.Do(req)
 			if doErr != nil {
-				msg := doErr.Error()
+				msg := sanitizeDeliveryError(doErr)
 				errMsg = &msg
 				anyFailed = true
 			} else {
-				rawResp, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+				_, _ = io.ReadAll(io.LimitReader(resp.Body, 4096))
 				resp.Body.Close()
-				respBodyStr = string(rawResp)
 				sc := resp.StatusCode
 				statusCode = &sc
 				if sc < 200 || sc >= 300 {
+					msg := "http_status_error"
+					errMsg = &msg
 					anyFailed = true
 				}
 			}

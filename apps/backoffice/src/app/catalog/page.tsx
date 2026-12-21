@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AppShell } from "@/components/AppShell";
 import { useAppearance } from "@/components/AppearanceProvider";
 import { SvCollapsibleForm } from "@/components/ui/SvCollapsibleForm";
+import { SvConfirmModal } from "@/components/ui/SvConfirmModal";
 import { SvSkeletonTable, SvTopProgress } from "@/components/ui/SvLoading";
 import { SvSearchBar } from "@/components/ui/SvSearchBar";
 import { SvSelect } from "@/components/ui/SvSelect";
@@ -16,12 +17,14 @@ import {
   type SortDir,
 } from "@/components/ui/SvTableControls";
 import {
+  archiveProduct,
   createLocation,
   createProduct,
   importProductsCSV,
   listLocations,
   listProducts,
   listTaxProfiles,
+  updateProduct,
   type LocationItem,
   type ProductItem,
   type TaxProfileItem,
@@ -57,6 +60,68 @@ export default function CatalogPage() {
   const [fetching, setFetching] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [editingProd, setEditingProd] = useState<ProductItem | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editCat, setEditCat] = useState("");
+  const [editPrice, setEditPrice] = useState("");
+  const [archiveTarget, setArchiveTarget] = useState<ProductItem | null>(null);
+  const [rowBusy, setRowBusy] = useState(false);
+
+  function openEditModal(p: ProductItem) {
+    setEditingProd(p);
+    setEditName(p.name);
+    setEditCat(p.category_name || "");
+    const base = p.uoms.find((u) => u.is_base_uom) || p.uoms[0];
+    setEditPrice(base ? String(base.base_selling_price) : "");
+  }
+
+  async function handleSaveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !editingProd) return;
+    setRowBusy(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      await updateProduct(
+        token,
+        editingProd.id,
+        {
+          name: editName.trim(),
+          category_name: editCat.trim(),
+          ...(editPrice.trim() ? { selling_price: editPrice.trim() } : {}),
+        },
+        locale
+      );
+      setStatusMsg(isID ? `Produk ${editingProd.sku} berhasil diperbarui.` : `Product ${editingProd.sku} updated.`);
+      setEditingProd(null);
+      await loadProducts();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to update product");
+    } finally {
+      setRowBusy(false);
+    }
+  }
+
+  async function handleConfirmArchive() {
+    if (!token || !archiveTarget) return;
+    setRowBusy(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      await archiveProduct(token, archiveTarget.id, locale);
+      setStatusMsg(
+        isID
+          ? `Produk ${archiveTarget.sku} diarsipkan (histori buku besar tetap utuh).`
+          : `Product ${archiveTarget.sku} archived (stock ledger history preserved).`
+      );
+      setArchiveTarget(null);
+      await loadProducts();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to archive product");
+    } finally {
+      setRowBusy(false);
+    }
+  }
 
   // Location form
   const [locCode, setLocCode] = useState("");
@@ -516,6 +581,7 @@ export default function CatalogPage() {
                         <th>{isID ? "Multi-Satuan & Harga" : "Units & Prices"}</th>
                         <th>Barcode</th>
                         <th>{isID ? "Pajak" : "Tax"}</th>
+                        <th>{isID ? "Aksi" : "Actions"}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -523,7 +589,7 @@ export default function CatalogPage() {
                         <React.Fragment key={grp.group || "all"}>
                           {grp.group ? (
                             <tr>
-                              <td colSpan={6} style={{ background: "var(--sv-subtle)", fontWeight: 800 }}>
+                              <td colSpan={7} style={{ background: "var(--sv-subtle)", fontWeight: 800 }}>
                                 {grp.group} ({grp.items.length})
                               </td>
                             </tr>
@@ -547,6 +613,26 @@ export default function CatalogPage() {
                               </td>
                               <td className="sv-mono">{p.uoms.flatMap((u) => u.barcodes).join(", ") || "-"}</td>
                               <td><span className="sv-badge sv-badge-accent">{p.tax_code}</span></td>
+                              <td>
+                                <div style={{ display: "flex", gap: 6 }}>
+                                  <button
+                                    type="button"
+                                    className="sv-btn sv-btn-outline"
+                                    style={{ minHeight: 30, padding: "4px 10px", fontSize: 12 }}
+                                    onClick={() => openEditModal(p)}
+                                  >
+                                    {isID ? "Edit" : "Edit"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="sv-btn sv-btn-subtle"
+                                    style={{ minHeight: 30, padding: "4px 10px", fontSize: 12, color: "var(--sv-crimson-text)" }}
+                                    onClick={() => setArchiveTarget(p)}
+                                  >
+                                    {isID ? "Arsip" : "Archive"}
+                                  </button>
+                                </div>
+                              </td>
                             </tr>
                           ))}
                         </React.Fragment>
@@ -570,6 +656,53 @@ export default function CatalogPage() {
           </section>
         </div>
       )}
+
+      {editingProd ? (
+        <div className="sv-tour-backdrop" role="dialog" aria-modal="true" onClick={() => !rowBusy && setEditingProd(null)}>
+          <form className="sv-tour-modal" style={{ maxWidth: 440 }} onSubmit={handleSaveEdit} onClick={(e) => e.stopPropagation()}>
+            <h2 style={{ fontSize: 19, fontWeight: 800, margin: 0 }}>
+              {isID ? `Edit Produk ${editingProd.sku}` : `Edit Product ${editingProd.sku}`}
+            </h2>
+            <div className="sv-field">
+              <label htmlFor="edit-prod-name">{isID ? "Nama Produk" : "Product Name"}</label>
+              <input id="edit-prod-name" className="sv-input" value={editName} onChange={(e) => setEditName(e.target.value)} required maxLength={200} />
+            </div>
+            <div className="sv-field">
+              <label htmlFor="edit-prod-cat">{isID ? "Kategori" : "Category"}</label>
+              <input id="edit-prod-cat" className="sv-input" value={editCat} onChange={(e) => setEditCat(e.target.value)} maxLength={64} />
+            </div>
+            <div className="sv-field">
+              <label htmlFor="edit-prod-price">{isID ? "Harga Jual Dasar" : "Base Selling Price"}</label>
+              <input id="edit-prod-price" className="sv-input numeric-cell" value={editPrice} onChange={(e) => setEditPrice(e.target.value)} required />
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 6 }}>
+              <button type="button" className="sv-btn sv-btn-outline" disabled={rowBusy} onClick={() => setEditingProd(null)}>
+                {isID ? "Batal" : "Cancel"}
+              </button>
+              <button type="submit" className="sv-btn sv-btn-primary" disabled={rowBusy}>
+                {rowBusy ? "..." : isID ? "Simpan" : "Save"}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      <SvConfirmModal
+        open={!!archiveTarget}
+        title={isID ? "Konfirmasi Arsip Produk" : "Confirm Product Archive"}
+        description={
+          archiveTarget
+            ? isID
+              ? `Produk ${archiveTarget.sku} (${archiveTarget.name}) akan disembunyikan dari katalog aktif dan kasir POS. Histori buku besar tetap tersimpan utuh.`
+              : `Product ${archiveTarget.sku} (${archiveTarget.name}) will be hidden from active catalogs and POS. Stock ledger history remains intact.`
+            : ""
+        }
+        confirmLabel={isID ? "Arsipkan" : "Archive"}
+        cancelLabel={isID ? "Batal" : "Cancel"}
+        busy={rowBusy}
+        onConfirm={() => void handleConfirmArchive()}
+        onCancel={() => setArchiveTarget(null)}
+      />
     </AppShell>
   );
 }

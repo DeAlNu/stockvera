@@ -190,6 +190,64 @@ func TestPOSLifecycleIdempotencyReturnAndRLSIsolation(t *testing.T) {
 		t.Fatalf("expected 18 PCS remaining after 6 PCS sale, got %s", onHandAfterSale)
 	}
 
+	// F2-04: Underpayment must be rejected with ErrPaymentMismatch.
+	if _, err := svc.SyncPush(ctx, tenantID, userID, []pos.PushOrderInput{
+		{
+			ID:               uuid.Must(uuid.NewV7()),
+			LocationID:       storeID,
+			RegisterID:       regID,
+			ShiftID:          shiftID,
+			ReceiptNumber:    "POS-UNDER-001",
+			CustomerGroup:    "RETAIL",
+			IsOfflineCreated: false,
+			OccurredAt:       time.Now().UTC(),
+			Items:            []pos.PushOrderLineInput{{ProductID: prodID, ProductUomID: pcsUomID, QtyUom: decimal.NewFromInt(1), UnitPrice: decimal.NewFromInt(14000)}},
+			Payments:         []pos.PushPaymentInput{{Method: "CASH", Amount: decimal.NewFromInt(1), TenderedAmount: decimal.NewFromInt(1), ChangeAmount: decimal.Zero}},
+		},
+	}); err == nil {
+		t.Fatalf("expected underpaid POS order to be rejected")
+	}
+
+	// F2-05: Opening shift on a WAREHOUSE location must be rejected.
+	if _, err := svc.OpenShift(ctx, tenantID, userID, uuid.Must(uuid.NewV7()), whID, regID, decimal.Zero); err == nil {
+		t.Fatalf("expected shift on WAREHOUSE / mismatched register to be rejected")
+	}
+
+	// F2-06: Online order price manipulation and future date must be rejected.
+	if _, err := svc.SyncPush(ctx, tenantID, userID, []pos.PushOrderInput{
+		{
+			ID:               uuid.Must(uuid.NewV7()),
+			LocationID:       storeID,
+			RegisterID:       regID,
+			ShiftID:          shiftID,
+			ReceiptNumber:    "POS-PRICE-001",
+			CustomerGroup:    "RETAIL",
+			IsOfflineCreated: false,
+			OccurredAt:       time.Now().UTC(),
+			Items:            []pos.PushOrderLineInput{{ProductID: prodID, ProductUomID: pcsUomID, QtyUom: decimal.NewFromInt(1), UnitPrice: decimal.NewFromInt(1)}},
+			Payments:         []pos.PushPaymentInput{{Method: "CASH", Amount: decimal.NewFromInt(1), TenderedAmount: decimal.NewFromInt(1), ChangeAmount: decimal.Zero}},
+		},
+	}); err == nil {
+		t.Fatalf("expected online price-tampered order to be rejected")
+	}
+
+	if _, err := svc.SyncPush(ctx, tenantID, userID, []pos.PushOrderInput{
+		{
+			ID:               uuid.Must(uuid.NewV7()),
+			LocationID:       storeID,
+			RegisterID:       regID,
+			ShiftID:          shiftID,
+			ReceiptNumber:    "POS-FUTURE-001",
+			CustomerGroup:    "RETAIL",
+			IsOfflineCreated: false,
+			OccurredAt:       time.Now().UTC().Add(365 * 24 * time.Hour),
+			Items:            []pos.PushOrderLineInput{{ProductID: prodID, ProductUomID: pcsUomID, QtyUom: decimal.NewFromInt(1), UnitPrice: decimal.NewFromInt(14000)}},
+			Payments:         []pos.PushPaymentInput{{Method: "CASH", Amount: decimal.NewFromInt(14000), TenderedAmount: decimal.NewFromInt(14000), ChangeAmount: decimal.Zero}},
+		},
+	}); err == nil {
+		t.Fatalf("expected future-dated POS order to be rejected")
+	}
+
 	// Price variance and offline oversell flagging (must still persist offline receipt).
 	varianceOrderID := uuid.Must(uuid.NewV7())
 	varResults, err := svc.SyncPush(ctx, tenantID, userID, []pos.PushOrderInput{

@@ -1,0 +1,4 @@
+Contact: https://dealnu.web.id/
+Expires: 2027-12-31T23:59:59.000Z
+Preferred-Languages: en, id
+Canonical: https://stockvera.dealnu.web.id/.well-known/security.txt

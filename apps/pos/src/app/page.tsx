@@ -30,20 +30,25 @@ import {
 } from "../lib/db";
 import {
   API_BASE_URL,
+  clearPosProfile,
   closeShift,
   createQRISIntent,
+  fetchPosAppearance,
   getActiveShift,
+  hasPosSessionHint,
   listLocations,
   listPosOrders,
   listRegisters,
+  loadPosProfile,
   openShift,
-  POS_SESSION_KEY,
   posLogin,
   posLogout,
   printViaLocalBridge,
   pullPosSync,
   pushPosOrders,
+  refreshPosSession,
   returnPosOrder,
+  savePosProfile,
   setSupervisorPIN,
   simulateQRISPaid,
   subscribeQRISStream,
@@ -110,6 +115,7 @@ export default function PosTerminalPage() {
   const [closedShiftResult, setClosedShiftResult] = useState<PosShiftRecord | null>(null);
   const [heldModalOpen, setHeldModalOpen] = useState(false);
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [recentOrders, setRecentOrders] = useState<OrderSummary[]>([]);
   const [ordersStatusMsg, setOrdersStatusMsg] = useState<string | null>(null);
 
@@ -123,6 +129,13 @@ export default function PosTerminalPage() {
     document.documentElement.setAttribute("data-theme", prefs.theme_preset || "pearl");
     document.documentElement.setAttribute("data-glass", prefs.glass_intensity || "balanced");
     document.documentElement.setAttribute("data-font", prefs.font_family || "geist");
+    if (prefs.custom_accent_hex) {
+      document.documentElement.style.setProperty("--sv-accent", prefs.custom_accent_hex);
+      document.documentElement.style.setProperty("--sv-accent-strong", prefs.custom_accent_hex);
+    } else {
+      document.documentElement.style.removeProperty("--sv-accent");
+      document.documentElement.style.removeProperty("--sv-accent-strong");
+    }
     if (prefs.pos_view_mode) {
       setViewMode(prefs.pos_view_mode);
     }
@@ -290,26 +303,70 @@ export default function PosTerminalPage() {
       navigator.serviceWorker.register(`${basePath}/sw.js`).catch(() => {});
     }
 
-    const savedRaw = localStorage.getItem(POS_SESSION_KEY);
-    if (savedRaw) {
-      try {
-        const parsed = JSON.parse(savedRaw) as PosSession;
-        setSession(parsed);
-        applyPreferences(parsed.preferences);
-        if (parsed.user.preferred_locale === "id" || parsed.user.preferred_locale === "en") {
-          setLocale(parsed.user.preferred_locale);
-        }
-      } catch {
-        localStorage.removeItem(POS_SESSION_KEY);
+    // U-04: Hydrate latest shared appearance from Backoffice localStorage immediately.
+    try {
+      const sharedPrefs = localStorage.getItem("stockvera_appearance");
+      if (sharedPrefs) {
+        applyPreferences(JSON.parse(sharedPrefs) as PosSession["preferences"]);
       }
+    } catch {
+      // Ignore malformed local preferences
+    }
+
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === "stockvera_appearance" && ev.newValue) {
+        try {
+          applyPreferences(JSON.parse(ev.newValue) as PosSession["preferences"]);
+        } catch {
+          // Ignore invalid JSON
+        }
+      }
+    };
+    const onIdentityChanged = () => {
+      setSession(null);
+      setActiveShift(null);
+      setCart([]);
+      setStatusBanner(locale === "id" ? "Sesi POS berubah. Silakan masuk kembali." : "POS identity changed. Please sign in again.");
+    };
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("stockvera:pos-identity-changed", onIdentityChanged);
+
+    // SEC-03 & F2-10: Recover access token strictly in memory via POS-scoped cookie when hint exists.
+    const savedProfile = loadPosProfile();
+    if (hasPosSessionHint()) {
+      void refreshPosSession(savedProfile?.user?.id).then((fresh) => {
+        if (!fresh) return;
+        setSession(fresh);
+        applyPreferences(fresh.preferences);
+        if (fresh.user.preferred_locale === "id" || fresh.user.preferred_locale === "en") {
+          setLocale(fresh.user.preferred_locale);
+        }
+      });
+    } else if (savedProfile?.preferences) {
+      applyPreferences(savedProfile.preferences);
     }
 
     return () => {
       window.clearInterval(hbTimer);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("stockvera:pos-identity-changed", onIdentityChanged);
     };
-  }, [applyPreferences]);
+  }, [applyPreferences, locale]);
+
+  // U-04: Refresh server appearance preferences when POS window regains focus.
+  useEffect(() => {
+    if (!session || isOffline) return;
+    const syncPrefs = () => {
+      void fetchPosAppearance(session.access_token, locale)
+        .then((prefs) => applyPreferences(prefs))
+        .catch(() => {});
+    };
+    syncPrefs();
+    window.addEventListener("focus", syncPrefs);
+    return () => window.removeEventListener("focus", syncPrefs);
+  }, [session, isOffline, locale, applyPreferences]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -819,9 +876,9 @@ export default function PosTerminalPage() {
         },
         locale
       );
-      localStorage.setItem(POS_SESSION_KEY, JSON.stringify(sess));
+      savePosProfile(sess);
       setSession(sess);
-      setStatusBanner(null);
+      setStatusBanner(locale === "id" ? `Berhasil masuk sebagai ${sess.user.full_name} (${sess.user.role_code}).` : `Signed in as ${sess.user.full_name} (${sess.user.role_code}).`);
       setAuthError(null);
       applyPreferences(sess.preferences);
     } catch (err) {
@@ -832,6 +889,7 @@ export default function PosTerminalPage() {
   };
 
   const handleLogout = async () => {
+    setLogoutConfirmOpen(false);
     if (session && !isOffline) {
       try {
         await posLogout(session.access_token, locale);
@@ -865,7 +923,7 @@ export default function PosTerminalPage() {
     } catch {
       // Ignore IndexedDB cleanup errors on logout
     }
-    localStorage.removeItem(POS_SESSION_KEY);
+    clearPosProfile();
     setSession(null);
     setActiveShift(null);
     setCart([]);
@@ -1002,7 +1060,7 @@ export default function PosTerminalPage() {
             </>
           )}
           {session && (
-            <button type="button" className="pos-btn pos-btn-sm" onClick={() => void handleLogout()}>
+            <button type="button" id="pos-btn-logout" className="pos-btn pos-btn-sm" onClick={() => setLogoutConfirmOpen(true)}>
               {dict.auth.signOut}
             </button>
           )}
@@ -1034,6 +1092,8 @@ export default function PosTerminalPage() {
               {dict.auth.workspaceCode}
               <input
                 type="text"
+                name="organization"
+                autoComplete="organization"
                 className="pos-input pos-mono"
                 style={{ marginTop: 4 }}
                 value={loginCode}
@@ -1045,6 +1105,8 @@ export default function PosTerminalPage() {
               {dict.auth.email}
               <input
                 type="email"
+                name="email"
+                autoComplete="email"
                 className="pos-input"
                 style={{ marginTop: 4 }}
                 value={loginEmail}
@@ -1056,6 +1118,8 @@ export default function PosTerminalPage() {
               {dict.auth.password}
               <input
                 type="password"
+                name="password"
+                autoComplete="current-password"
                 className="pos-input"
                 style={{ marginTop: 4 }}
                 value={loginPassword}
@@ -1067,6 +1131,25 @@ export default function PosTerminalPage() {
               {dict.auth.signInBtn}
             </button>
           </form>
+        </section>
+      ) : !["OWNER", "MANAGER", "CASHIER"].includes(session.user.role_code) ? (
+        <section className="pos-panel" style={{ maxWidth: 500, margin: "28px auto", width: "100%", display: "flex", flexDirection: "column", gap: 12 }}>
+          <h1 style={{ margin: 0, fontSize: 22 }}>
+            {locale === "id" ? "Akses Terminal Kasir Dibatasi" : "POS Terminal Access Restricted"}
+          </h1>
+          <p style={{ margin: 0, fontSize: 14, color: "var(--sv-text-muted)", lineHeight: 1.55 }}>
+            {locale === "id"
+              ? `Akun Anda (${session.user.email} - ${session.user.role_code}) tidak memiliki izin membuka kasir POS. Gunakan Backoffice untuk operasional gudang dan laporan.`
+              : `Your account (${session.user.email} - ${session.user.role_code}) does not have POS cashier permissions. Use Backoffice for warehouse and reporting workflows.`}
+          </p>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <a href={backofficeUrl} className="pos-btn pos-btn-primary" style={{ textDecoration: "none" }}>
+              {locale === "id" ? "Kembali ke Backoffice" : "Return to Backoffice"}
+            </a>
+            <button type="button" className="pos-btn" onClick={() => setLogoutConfirmOpen(true)}>
+              {dict.auth.signOut}
+            </button>
+          </div>
         </section>
       ) : !activeShift ? (
         <section className="pos-panel" style={{ maxWidth: 500, margin: "28px auto", width: "100%" }}>
@@ -1415,6 +1498,33 @@ export default function PosTerminalPage() {
         onClose={() => setOrdersModalOpen(false)}
         t={dict.pos.orders}
       />
+
+      {logoutConfirmOpen && (
+        <div className="pos-modal-backdrop" role="alertdialog" aria-modal="true" onClick={() => setLogoutConfirmOpen(false)}>
+          <div className="pos-modal" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+            <h2 style={{ margin: 0, fontSize: 19 }}>
+              {locale === "id" ? "Konfirmasi Keluar dari POS" : "Confirm POS Sign Out"}
+            </h2>
+            <p style={{ margin: 0, fontSize: 14, color: "var(--sv-text-muted)", lineHeight: 1.55 }}>
+              {activeShift
+                ? (locale === "id"
+                    ? "PERINGATAN: Shift kasir masih TERBUKA. Jika keluar sekarang, pastikan Anda sudah mencatat kas fisik atau menutup shift terlebih dahulu."
+                    : "WARNING: A cashier shift is still OPEN. Close your shift first if you are finishing your shift.")
+                : (locale === "id"
+                    ? "Apakah Anda yakin ingin keluar dari sesi terminal kasir ini?"
+                    : "Are you sure you want to sign out of this POS terminal session?")}
+            </p>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button type="button" className="pos-btn" onClick={() => setLogoutConfirmOpen(false)}>
+                {locale === "id" ? "Batal" : "Cancel"}
+              </button>
+              <button type="button" id="pos-confirm-logout" className="pos-btn pos-btn-crimson" onClick={() => void handleLogout()}>
+                {dict.auth.signOut}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

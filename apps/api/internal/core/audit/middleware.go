@@ -62,7 +62,7 @@ func Middleware(svc *Service, logger *slog.Logger) func(http.Handler) http.Handl
 						"path":   path,
 						"status": ww.Status(),
 					},
-					IPAddress: r.RemoteAddr,
+					IPAddress: middleware.ClientIP(r),
 				})
 				if err != nil && logger != nil {
 					logger.Warn("failed to persist staff audit log", "error", err, "action", action)

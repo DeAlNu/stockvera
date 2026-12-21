@@ -74,6 +74,20 @@ func TestTeamRBACQuotaAndRLSIsolation(t *testing.T) {
 		t.Fatalf("promote cashier failed: %+v err=%v", updated, err)
 	}
 
+	// F2-03: Manager must NOT be allowed to demote OWNER or create an OWNER account.
+	if _, err := svc.UpdateUser(ctx, tenantID, cashier.ID, ownerID, "CASHIER", true); !errors.Is(err, team.ErrRoleHierarchyViolation) {
+		t.Fatalf("expected Manager demoting OWNER to fail with ErrRoleHierarchyViolation, got %v", err)
+	}
+	if _, err := svc.CreateUser(ctx, tenantID, team.CreateMemberInput{
+		ActorRole: "MANAGER",
+		Email:     "rogue@teammart.test",
+		FullName:  "Rogue Owner",
+		RoleCode:  "OWNER",
+		Password:  "StrongPass123!",
+	}); !errors.Is(err, team.ErrRoleHierarchyViolation) {
+		t.Fatalf("expected Manager creating OWNER to fail with ErrRoleHierarchyViolation, got %v", err)
+	}
+
 	otherMembers, _, _, err := svc.ListUsers(ctx, otherTenantID)
 	if err != nil || len(otherMembers) != 1 {
 		t.Fatalf("RLS leak or unexpected count on other tenant: len=%d err=%v", len(otherMembers), err)

@@ -21,15 +21,28 @@ import (
 // PrincipalExtractor decouples POS HTTP handlers from middleware cycles.
 type PrincipalExtractor func(ctx context.Context) (userID uuid.UUID, tenantID uuid.UUID, ok bool)
 
+// RoleExtractor returns the authenticated user's role code.
+type RoleExtractor func(ctx context.Context) string
+
 // Handler exposes Phase 3 Offline-First POS API endpoints.
 type Handler struct {
 	svc              *Service
 	extractPrincipal PrincipalExtractor
+	extractRole      RoleExtractor
+	isProd           bool
 }
 
 // NewHandler creates a POS HTTP Handler.
 func NewHandler(svc *Service, extractPrincipal PrincipalExtractor) *Handler {
 	return &Handler{svc: svc, extractPrincipal: extractPrincipal}
+}
+
+func (h *Handler) SetRoleExtractor(fn RoleExtractor) {
+	h.extractRole = fn
+}
+
+func (h *Handler) SetProductionMode(isProd bool) {
+	h.isProd = isProd
 }
 
 func (h *Handler) ListRegisters(w http.ResponseWriter, r *http.Request) {
@@ -209,6 +222,11 @@ func (h *Handler) SyncPull(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteProblem(w, r, http.StatusInternalServerError, "SYNC_PULL_FAILED", "Failed to pull POS sync delta", "Gagal menarik data sinkronisasi POS", err.Error(), err.Error())
 		return
 	}
+	if h.extractRole != nil && h.extractRole(r.Context()) == "CASHIER" {
+		for i := range res.Balances {
+			res.Balances[i].AvgCost = decimal.Zero
+		}
+	}
 	httpjson.WriteJSON(w, http.StatusOK, res)
 }
 
@@ -228,23 +246,38 @@ func (h *Handler) SyncPush(w http.ResponseWriter, r *http.Request) {
 	results, err := h.svc.SyncPush(r.Context(), tenantID, userID, req.Orders)
 	if err != nil {
 		var insuff *inventory.InsufficientStockError
-		if errors.As(err, &insuff) {
+		switch {
+		case errors.As(err, &insuff):
 			httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "INSUFFICIENT_STOCK", "Insufficient stock", "Stok tidak mencukupi", insuff.Error(), insuff.Error())
-			return
+		case errors.Is(err, ErrPaymentMismatch):
+			httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "PAYMENT_MISMATCH", "Payment total mismatch", "Nominal pembayaran tidak sesuai", err.Error(), "Total pembayaran tidak sesuai dengan grand total pesanan.")
+		case errors.Is(err, ErrPriceMismatch):
+			httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "PRICE_MISMATCH", "Price mismatch", "Harga tidak sesuai katalog", err.Error(), "Harga transaksi online tidak sesuai dengan harga katalog.")
+		case errors.Is(err, ErrLocationMismatch):
+			httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "LOCATION_MISMATCH", "Invalid location or register", "Lokasi atau register tidak sesuai", err.Error(), "Lokasi, register, atau penugasan kasir tidak cocok.")
+		case errors.Is(err, ErrFractionalQtyNotAllowed):
+			httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "FRACTIONAL_QTY_NOT_ALLOWED", "Fractional quantity disallowed", "Kuantitas pecahan tidak diizinkan", err.Error(), "Produk ini tidak mengizinkan jumlah pecahan.")
+		case errors.Is(err, ErrInvalidOrderTime):
+			httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "INVALID_ORDER_TIME", "Invalid order timestamp", "Waktu transaksi tidak valid", err.Error(), "Waktu transaksi berada di luar rentang yang diizinkan.")
+		default:
+			httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "SYNC_PUSH_FAILED", "Failed to commit POS order", "Gagal menyimpan transaksi POS", err.Error(), err.Error())
 		}
-		httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "SYNC_PUSH_FAILED", "Failed to commit POS order", "Gagal menyimpan transaksi POS", err.Error(), err.Error())
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, map[string]any{"results": results})
 }
 
 func (h *Handler) ListOrders(w http.ResponseWriter, r *http.Request) {
-	_, tenantID, ok := h.extractPrincipal(r.Context())
+	userID, tenantID, ok := h.extractPrincipal(r.Context())
 	if !ok {
 		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required", "Autentikasi diperlukan", "Missing session.", "Sesi tidak ditemukan.")
 		return
 	}
-	items, err := h.svc.ListRecentOrders(r.Context(), tenantID)
+	role := ""
+	if h.extractRole != nil {
+		role = h.extractRole(r.Context())
+	}
+	items, err := h.svc.ListRecentOrdersForUser(r.Context(), tenantID, userID, role)
 	if err != nil {
 		httpjson.WriteProblem(w, r, http.StatusInternalServerError, "ORDERS_QUERY_FAILED", "Failed to load orders", "Gagal memuat transaksi", err.Error(), err.Error())
 		return
@@ -331,6 +364,10 @@ func (h *Handler) SimulateQRISPaid(w http.ResponseWriter, r *http.Request) {
 	_, tenantID, ok := h.extractPrincipal(r.Context())
 	if !ok {
 		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required", "Autentikasi diperlukan", "Missing session.", "Sesi tidak ditemukan.")
+		return
+	}
+	if h.isProd && !h.svc.IsDemoTenant(r.Context(), tenantID) {
+		httpjson.WriteProblem(w, r, http.StatusForbidden, "DEMO_ONLY_ACTION", "Demo mode only", "Hanya untuk workspace demo", "QRIS payment simulation is disabled on non-demo workspaces.", "Simulasi pembayaran QRIS dinonaktifkan di luar workspace demo.")
 		return
 	}
 	intentID, err := uuid.Parse(chi.URLParam(r, "id"))

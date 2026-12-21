@@ -19,6 +19,7 @@ type Claims struct {
 	TenantID uuid.UUID `json:"tid"`
 	Role     string    `json:"role"`
 	Email    string    `json:"email"`
+	App      string    `json:"app,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -38,16 +39,28 @@ func NewTokenService(secret string, accessTTL, refreshTTL time.Duration) *TokenS
 	}
 }
 
-// IssueAccessToken signs an HS256 JWT for a tenant user.
+// IssueAccessToken signs an HS256 JWT for the default backoffice audience.
 func (s *TokenService) IssueAccessToken(userID, tenantID uuid.UUID, role, email string) (string, error) {
+	return s.IssueAccessTokenWithAudience(userID, tenantID, role, email, "backoffice")
+}
+
+// IssueAccessTokenWithAudience signs an HS256 JWT scoped to a specific client app audience with a unique JTI.
+func (s *TokenService) IssueAccessTokenWithAudience(userID, tenantID uuid.UUID, role, email, aud string) (string, error) {
+	if aud != "pos" {
+		aud = "backoffice"
+	}
 	now := time.Now().UTC()
+	jti := uuid.Must(uuid.NewV7()).String()
 	claims := Claims{
 		UserID:   userID,
 		TenantID: tenantID,
 		Role:     role,
 		Email:    email,
+		App:      aud,
 		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        jti,
 			Subject:   userID.String(),
+			Audience:  jwt.ClaimStrings{aud},
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(s.accessTTL)),
 			Issuer:    "stockvera-api",
@@ -69,7 +82,7 @@ func (s *TokenService) ParseAccessToken(tokenStr string) (*Claims, error) {
 			return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
 		}
 		return s.secret, nil
-	})
+	}, jwt.WithIssuer("stockvera-api"))
 	if err != nil {
 		return nil, err
 	}

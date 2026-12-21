@@ -16,9 +16,19 @@ import (
 )
 
 var (
-	ErrStaffQuotaReached = errors.New("workspace staff limit reached for current plan")
-	ErrSelfModifyBlocked = errors.New("cannot disable or demote your own active account")
+	ErrStaffQuotaReached      = errors.New("workspace staff limit reached for current plan")
+	ErrSelfModifyBlocked      = errors.New("cannot disable or demote your own active account")
+	ErrRoleHierarchyViolation = errors.New("insufficient role rank to assign or modify this account")
+	ErrLastOwnerBlocked       = errors.New("workspace must keep at least one active OWNER account")
 )
+
+var roleRank = map[string]int{
+	"OWNER":      4,
+	"MANAGER":    3,
+	"ACCOUNTANT": 2,
+	"WAREHOUSE":  2,
+	"CASHIER":    1,
+}
 
 var validRoles = map[string]bool{
 	"OWNER":      true,
@@ -26,6 +36,23 @@ var validRoles = map[string]bool{
 	"WAREHOUSE":  true,
 	"CASHIER":    true,
 	"ACCOUNTANT": true,
+}
+
+func canAssignRole(actorRole, targetCurrentRole, targetNewRole string) bool {
+	if actorRole == "OWNER" {
+		return true
+	}
+	if targetCurrentRole == "OWNER" || targetNewRole == "OWNER" {
+		return false
+	}
+	actorRank := roleRank[actorRole]
+	if actorRank == 0 {
+		return false
+	}
+	if targetCurrentRole != "" && roleRank[targetCurrentRole] >= actorRank {
+		return false
+	}
+	return roleRank[targetNewRole] < actorRank
 }
 
 type Service struct {
@@ -37,17 +64,18 @@ func NewService(pool *pgxpool.Pool) *Service {
 }
 
 type Member struct {
-	ID              uuid.UUID `json:"id"`
-	Email           string    `json:"email"`
-	FullName        string    `json:"full_name"`
-	RoleCode        string    `json:"role_code"`
-	PreferredLocale string    `json:"preferred_locale"`
-	HasSupervisorPIN bool     `json:"has_supervisor_pin"`
-	IsActive        bool      `json:"is_active"`
-	CreatedAt       time.Time `json:"created_at"`
+	ID               uuid.UUID `json:"id"`
+	Email            string    `json:"email"`
+	FullName         string    `json:"full_name"`
+	RoleCode         string    `json:"role_code"`
+	PreferredLocale  string    `json:"preferred_locale"`
+	HasSupervisorPIN bool      `json:"has_supervisor_pin"`
+	IsActive         bool      `json:"is_active"`
+	CreatedAt        time.Time `json:"created_at"`
 }
 
 type CreateMemberInput struct {
+	ActorRole       string `json:"-"`
 	Email           string `json:"email"`
 	FullName        string `json:"full_name"`
 	RoleCode        string `json:"role_code"`
@@ -112,12 +140,17 @@ func (s *Service) CreateUser(ctx context.Context, tenantID uuid.UUID, in CreateM
 		loc = "id"
 	}
 
-	if email == "" || !strings.Contains(email, "@") || fullName == "" {
+	if email == "" || !strings.Contains(email, "@") || fullName == "" || len(email) > 160 || len(fullName) > 120 {
 		return Member{}, errors.New("valid email and full_name are required")
 	}
 	if !validRoles[roleCode] {
 		return Member{}, fmt.Errorf("invalid role_code %q", roleCode)
 	}
+	actorRole := strings.ToUpper(strings.TrimSpace(in.ActorRole))
+	if actorRole != "" && !canAssignRole(actorRole, "", roleCode) {
+		return Member{}, ErrRoleHierarchyViolation
+	}
+
 	pwHash, err := auth.HashPassword(in.Password)
 	if err != nil {
 		return Member{}, err
@@ -179,6 +212,35 @@ func (s *Service) UpdateUser(ctx context.Context, tenantID, actorID, targetID uu
 
 	var out Member
 	err := db.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		var actorRole string
+		if err := tx.QueryRow(ctx, `SELECT role_code FROM users WHERE tenant_id = $1 AND id = $2`, tenantID, actorID).Scan(&actorRole); err != nil {
+			return err
+		}
+		var targetCurrentRole string
+		var targetCurrentlyActive bool
+		if err := tx.QueryRow(ctx, `
+			SELECT role_code, is_active FROM users WHERE tenant_id = $1 AND id = $2 FOR UPDATE
+		`, tenantID, targetID).Scan(&targetCurrentRole, &targetCurrentlyActive); err != nil {
+			return err
+		}
+
+		if !canAssignRole(strings.ToUpper(actorRole), strings.ToUpper(targetCurrentRole), role) {
+			return ErrRoleHierarchyViolation
+		}
+
+		// Prevent removing or deactivating the last active OWNER in a workspace.
+		if strings.ToUpper(targetCurrentRole) == "OWNER" && targetCurrentlyActive && (role != "OWNER" || !isActive) {
+			var activeOwners int
+			if err := tx.QueryRow(ctx, `
+				SELECT COUNT(*) FROM users WHERE tenant_id = $1 AND role_code = 'OWNER' AND is_active = TRUE
+			`, tenantID).Scan(&activeOwners); err != nil {
+				return err
+			}
+			if activeOwners <= 1 {
+				return ErrLastOwnerBlocked
+			}
+		}
+
 		return tx.QueryRow(ctx, `
 			UPDATE users
 			SET role_code = $3, is_active = $4

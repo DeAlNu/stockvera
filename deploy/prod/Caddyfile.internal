@@ -1,21 +1,43 @@
+{
+	servers {
+		trusted_proxies static private_ranges
+		trusted_proxies_strict
+	}
+}
+
 :8080 {
-	encode gzip zstd
+	encode zstd gzip
 
 	header {
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
 		-Server
+		-X-Powered-By
+		-Via
 	}
 
+	@frontend not path /v1/* /healthz /readyz
+	header @frontend Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http://127.0.0.1:9191; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests"
+
 	handle /v1/* {
-		reverse_proxy api:8080
+		reverse_proxy api:8080 {
+			header_up X-Real-IP {client_ip}
+		}
 	}
 
 	handle /healthz {
-		reverse_proxy api:8080
+		reverse_proxy api:8080 {
+			header_up X-Real-IP {client_ip}
+		}
 	}
 
 	handle /readyz {
-		reverse_proxy api:8080
+		reverse_proxy api:8080 {
+			header_up X-Real-IP {client_ip}
+		}
 	}
 
 	handle /pos* {

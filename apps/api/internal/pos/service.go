@@ -23,6 +23,80 @@ import (
 	"github.com/DeAlNu/stockvera/apps/api/internal/platform/db"
 )
 
+var (
+	// ErrPaymentMismatch indicates payment amounts do not balance the server-computed grand total.
+	ErrPaymentMismatch = errors.New("payment total does not match order grand total")
+	// ErrLocationMismatch indicates register/shift/order locations disagree or violate cashier assignment.
+	ErrLocationMismatch = errors.New("location or register assignment mismatch")
+	// ErrPriceMismatch indicates an online order sent a price different from the catalog price.
+	ErrPriceMismatch = errors.New("online order unit_price does not match catalog price")
+	// ErrFractionalQtyNotAllowed indicates a non-integer qty was submitted for a discrete product.
+	ErrFractionalQtyNotAllowed = errors.New("fractional quantity is not allowed for this product")
+	// ErrInvalidOrderTime indicates occurred_at is in the future or too far in the past.
+	ErrInvalidOrderTime = errors.New("order occurred_at timestamp is outside the allowed window")
+	// ErrSelfApprovalBlocked indicates a non-OWNER supervisor cannot approve their own order return.
+	ErrSelfApprovalBlocked = errors.New("supervisors cannot approve returns for their own orders")
+
+	validPaymentMethods = map[string]bool{
+		"CASH":          true,
+		"QRIS_DYNAMIC":  true,
+		"QRIS_STATIC":   true,
+		"CARD_EDC":      true,
+		"BANK_TRANSFER": true,
+		"CREDIT_TERMS":  true,
+	}
+
+	trivialPINs = map[string]bool{
+		"12345678": true,
+		"00000000": true,
+		"11111111": true,
+		"87654321": true,
+		"123456789": true,
+		"99999999": true,
+	}
+
+	dummyPINHash string
+)
+
+func init() {
+	if h, err := auth.HashPassword("DummySupervisorPIN99!"); err == nil {
+		dummyPINHash = h
+	}
+}
+
+func validateRegisterAndUserLocationTx(ctx context.Context, tx pgx.Tx, tenantID, userID, locationID, registerID uuid.UUID) error {
+	var regLocID uuid.UUID
+	var locType string
+	if err := tx.QueryRow(ctx, `
+		SELECT r.location_id, l.location_type
+		FROM registers r
+		JOIN locations l ON l.tenant_id = r.tenant_id AND l.id = r.location_id
+		WHERE r.tenant_id = $1 AND r.id = $2 AND r.is_active = TRUE
+	`, tenantID, registerID).Scan(&regLocID, &locType); err != nil {
+		return ErrLocationMismatch
+	}
+	if regLocID != locationID || locType != "STORE" {
+		return ErrLocationMismatch
+	}
+
+	var assignCount int
+	if err := tx.QueryRow(ctx, `
+		SELECT COUNT(*) FROM user_location_assignments WHERE tenant_id = $1 AND user_id = $2
+	`, tenantID, userID).Scan(&assignCount); err == nil && assignCount > 0 {
+		var allowed bool
+		_ = tx.QueryRow(ctx, `
+			SELECT EXISTS(
+				SELECT 1 FROM user_location_assignments
+				WHERE tenant_id = $1 AND user_id = $2 AND location_id = $3
+			)
+		`, tenantID, userID, locationID).Scan(&allowed)
+		if !allowed {
+			return ErrLocationMismatch
+		}
+	}
+	return nil
+}
+
 // Service orchestrates POS registers, blind close shifts, offline delta/FIFO sync,
 // supervisor PIN returns, and Dynamic QRIS SSE payment intents.
 // Note: pos NEVER imports internal/wms; all stock mutations go through core/inventory.LedgerService.
@@ -289,6 +363,9 @@ func (s *Service) OpenShift(ctx context.Context, tenantID, cashierID, shiftID, l
 	}
 	var out Shift
 	err := db.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		if err := validateRegisterAndUserLocationTx(ctx, tx, tenantID, cashierID, locationID, registerID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO pos_shifts (id, tenant_id, location_id, register_id, cashier_id, status, opening_cash, expected_cash, opened_at)
 			VALUES ($1, $2, $3, $4, $5, 'OPEN', $6, $6, NOW())
@@ -557,8 +634,15 @@ func (s *Service) commitSingleOrder(ctx context.Context, tenantID, cashierID uui
 	if len(ord.Items) == 0 || len(ord.Payments) == 0 {
 		return PushOrderResult{}, errors.New("order requires items and payments")
 	}
+	nowUTC := time.Now().UTC()
 	if ord.OccurredAt.IsZero() {
-		ord.OccurredAt = time.Now().UTC()
+		ord.OccurredAt = nowUTC
+	} else {
+		occ := ord.OccurredAt.UTC()
+		if occ.After(nowUTC.Add(5*time.Minute)) || occ.Before(nowUTC.Add(-30*24*time.Hour)) {
+			return PushOrderResult{}, ErrInvalidOrderTime
+		}
+		ord.OccurredAt = occ
 	}
 	receiptNo := strings.TrimSpace(ord.ReceiptNumber)
 	if receiptNo == "" {
@@ -585,13 +669,30 @@ func (s *Service) commitSingleOrder(ctx context.Context, tenantID, cashierID uui
 			return idErr
 		}
 
-		// Ensure shift exists for offline-created shifts if needed.
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO pos_shifts (id, tenant_id, location_id, register_id, cashier_id, status, opening_cash, expected_cash, opened_at)
-			VALUES ($1, $2, $3, $4, $5, 'OPEN', 0, 0, $6)
-			ON CONFLICT (id) DO NOTHING
-		`, ord.ShiftID, tenantID, ord.LocationID, ord.RegisterID, cashierID, ord.OccurredAt); err != nil {
+		// F2-05: Enforce register <-> location <-> store type and cashier location assignment.
+		if err := validateRegisterAndUserLocationTx(ctx, tx, tenantID, cashierID, ord.LocationID, ord.RegisterID); err != nil {
 			return err
+		}
+
+		// Ensure shift exists for offline-created shifts if needed; if it already exists verify location/register match.
+		var exShiftLoc, exShiftReg uuid.UUID
+		shErr := tx.QueryRow(ctx, `
+			SELECT location_id, register_id FROM pos_shifts WHERE tenant_id = $1 AND id = $2
+		`, tenantID, ord.ShiftID).Scan(&exShiftLoc, &exShiftReg)
+		if shErr == nil {
+			if exShiftLoc != ord.LocationID || exShiftReg != ord.RegisterID {
+				return ErrLocationMismatch
+			}
+		} else if errors.Is(shErr, pgx.ErrNoRows) {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO pos_shifts (id, tenant_id, location_id, register_id, cashier_id, status, opening_cash, expected_cash, opened_at)
+				VALUES ($1, $2, $3, $4, $5, 'OPEN', 0, 0, $6)
+				ON CONFLICT (id) DO NOTHING
+			`, ord.ShiftID, tenantID, ord.LocationID, ord.RegisterID, cashierID, ord.OccurredAt); err != nil {
+				return err
+			}
+		} else {
+			return shErr
 		}
 
 		type computedLine struct {
@@ -623,19 +724,23 @@ func (s *Service) commitSingleOrder(ctx context.Context, tenantID, cashierID uui
 				return errors.New("item qty_uom must be > 0 and unit_price >= 0")
 			}
 			var conv, baseSellingPrice decimal.Decimal
+			var allowDecimalQty bool
 			var prof tax.Profile
 			if err := tx.QueryRow(ctx, `
-				SELECT pu.conversion_to_base, pu.base_selling_price,
+				SELECT pu.conversion_to_base, pu.base_selling_price, p.allow_decimal_qty,
 				       tp.code, tp.name, tp.statutory_rate, tp.dpp_factor, tp.effective_rate, tp.is_inclusive
 				FROM product_uoms pu
 				JOIN products p ON p.id = pu.product_id
 				JOIN tax_profiles tp ON tp.id = p.tax_profile_id
 				WHERE pu.id = $1 AND pu.product_id = $2
 			`, ln.ProductUomID, ln.ProductID).Scan(
-				&conv, &baseSellingPrice,
+				&conv, &baseSellingPrice, &allowDecimalQty,
 				&prof.Code, &prof.Name, &prof.StatutoryRate, &prof.DPPFactor, &prof.EffectiveRate, &prof.IsInclusive,
 			); err != nil {
 				return fmt.Errorf("lookup product uom: %w", err)
+			}
+			if !allowDecimalQty && !ln.QtyUom.IsInteger() {
+				return ErrFractionalQtyNotAllowed
 			}
 
 			var tiers []catalog.PriceTier
@@ -659,6 +764,9 @@ func (s *Service) commitSingleOrder(ctx context.Context, tenantID, cashierID uui
 			serverPrice, savingsPerUnit, _ := catalog.ResolveUnitPrice(baseSellingPrice, ln.QtyUom, ord.CustomerGroup, tiers, ord.OccurredAt)
 			clientPrice := ln.UnitPrice.Round(2)
 			if !clientPrice.Equal(serverPrice) {
+				if !ord.IsOfflineCreated {
+					return ErrPriceMismatch
+				}
 				hasPriceVariance = true
 			}
 
@@ -698,6 +806,37 @@ func (s *Service) commitSingleOrder(ctx context.Context, tenantID, cashierID uui
 				Notes:      "POS checkout " + receiptNo,
 				OccurredAt: ord.OccurredAt,
 			})
+		}
+
+		// F2-04: Validate payment methods, tender/change arithmetic, and exact total balance BEFORE mutating inventory or orders.
+		tol := decimal.NewFromFloat(0.01)
+		sumPayments := decimal.Zero
+		for _, pay := range ord.Payments {
+			method := strings.ToUpper(strings.TrimSpace(pay.Method))
+			if method == "" {
+				method = "CASH"
+			}
+			if !validPaymentMethods[method] {
+				return ErrPaymentMismatch
+			}
+			amt := pay.Amount.Round(2)
+			if !amt.IsPositive() {
+				return ErrPaymentMismatch
+			}
+			if method == "CASH" {
+				tendered := pay.TenderedAmount.Round(2)
+				change := pay.ChangeAmount.Round(2)
+				if tendered.LessThan(amt) || change.IsNegative() {
+					return ErrPaymentMismatch
+				}
+				if tendered.Sub(amt).Sub(change).Abs().GreaterThan(tol) {
+					return ErrPaymentMismatch
+				}
+			}
+			sumPayments = sumPayments.Add(amt)
+		}
+		if sumPayments.Sub(grandTotal.Round(2)).Abs().GreaterThan(tol) {
+			return ErrPaymentMismatch
 		}
 
 		// Deduct inventory through Unified Inventory.LedgerService.
@@ -810,14 +949,40 @@ func (s *Service) commitSingleOrder(ctx context.Context, tenantID, cashierID uui
 }
 
 func (s *Service) ListRecentOrders(ctx context.Context, tenantID uuid.UUID) ([]OrderSummary, error) {
+	return s.ListRecentOrdersForUser(ctx, tenantID, uuid.Nil, "")
+}
+
+func (s *Service) ListRecentOrdersForUser(ctx context.Context, tenantID, userID uuid.UUID, roleCode string) ([]OrderSummary, error) {
 	var items []OrderSummary
 	err := db.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `
-			SELECT id, receipt_number, status, grand_total, is_offline_created, has_price_variance, has_stock_exception, occurred_at
-			FROM sales_orders
-			ORDER BY occurred_at DESC
-			LIMIT 50
-		`)
+		filterByAssigned := false
+		if strings.EqualFold(roleCode, "CASHIER") && userID != uuid.Nil {
+			var cnt int
+			if cErr := tx.QueryRow(ctx, `SELECT COUNT(*) FROM user_location_assignments WHERE tenant_id = $1 AND user_id = $2`, tenantID, userID).Scan(&cnt); cErr == nil && cnt > 0 {
+				filterByAssigned = true
+			}
+		}
+
+		var rows pgx.Rows
+		var err error
+		if filterByAssigned {
+			rows, err = tx.Query(ctx, `
+				SELECT id, receipt_number, status, grand_total, is_offline_created, has_price_variance, has_stock_exception, occurred_at
+				FROM sales_orders
+				WHERE location_id IN (
+					SELECT location_id FROM user_location_assignments WHERE tenant_id = $1 AND user_id = $2
+				)
+				ORDER BY occurred_at DESC
+				LIMIT 50
+			`, tenantID, userID)
+		} else {
+			rows, err = tx.Query(ctx, `
+				SELECT id, receipt_number, status, grand_total, is_offline_created, has_price_variance, has_stock_exception, occurred_at
+				FROM sales_orders
+				ORDER BY occurred_at DESC
+				LIMIT 50
+			`)
+		}
 		if err != nil {
 			return err
 		}
@@ -837,13 +1002,20 @@ func (s *Service) ListRecentOrders(ctx context.Context, tenantID uuid.UUID) ([]O
 	return items, err
 }
 
-// SetSupervisorPIN sets an Argon2id PIN (6+ chars) for void/return overrides.
+// SetSupervisorPIN sets an Argon2id PIN (8+ chars) for void/return overrides.
 func (s *Service) SetSupervisorPIN(ctx context.Context, tenantID, userID uuid.UUID, pin string) error {
-	if len(strings.TrimSpace(pin)) < 8 {
-		// Reuses auth.HashPassword 8+ char Argon2id security floor cleanly.
-		return errors.New("supervisor PIN/passcode must be at least 8 characters")
+	cleanPIN := strings.TrimSpace(pin)
+	if len(cleanPIN) < 8 || len(cleanPIN) > 64 {
+		return errors.New("supervisor PIN/passcode must be between 8 and 64 characters")
 	}
-	hash, err := auth.HashPassword(strings.TrimSpace(pin))
+	var isDemo bool
+	_ = db.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT COALESCE(is_demo, FALSE) FROM tenants WHERE id = $1`, tenantID).Scan(&isDemo)
+	})
+	if !isDemo && trivialPINs[cleanPIN] {
+		return errors.New("supervisor PIN is too weak; avoid sequential or repeated digits")
+	}
+	hash, err := auth.HashPassword(cleanPIN)
 	if err != nil {
 		return err
 	}
@@ -853,7 +1025,8 @@ func (s *Service) SetSupervisorPIN(ctx context.Context, tenantID, userID uuid.UU
 	})
 }
 
-// ReturnOrder verifies Supervisor PIN (with 5-attempt / 15-min lockout), records sales_returns, and restocks POS_RETURN.
+// ReturnOrder verifies Supervisor PIN (constant-time anti-enumeration + 5-attempt / 15-min lockout),
+// enforces non-self-approval for non-OWNER supervisors, records sales_returns, and restocks POS_RETURN.
 func (s *Service) ReturnOrder(ctx context.Context, tenantID, orderID uuid.UUID, supervisorEmail, pin, restockCondition, reason string) error {
 	restockCondition = strings.ToUpper(strings.TrimSpace(restockCondition))
 	if restockCondition != "RESTOCKABLE" && restockCondition != "DAMAGED" {
@@ -863,30 +1036,34 @@ func (s *Service) ReturnOrder(ctx context.Context, tenantID, orderID uuid.UUID, 
 		return errors.New("return reason is required")
 	}
 
-	lockKey := tenantID.String() + ":" + strings.ToLower(strings.TrimSpace(supervisorEmail))
+	normEmail := strings.ToLower(strings.TrimSpace(supervisorEmail))
+	lockKey := tenantID.String() + ":" + normEmail
 	s.pinMu.Lock()
 	ls, exists := s.pinAttempts[lockKey]
 	if exists && time.Now().Before(ls.lockedUntil) {
 		s.pinMu.Unlock()
-		return errors.New("supervisor PIN temporarily locked after 5 failed attempts; retry in 15 minutes")
+		return errors.New("supervisor PIN temporarily locked; retry in 15 minutes")
 	}
 	s.pinMu.Unlock()
 
 	var supervisorID uuid.UUID
+	var supervisorRole string
 	var pinHash *string
 	err := db.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `
-			SELECT id, supervisor_pin_hash
+			SELECT id, role_code, supervisor_pin_hash
 			FROM users
-			WHERE LOWER(email) = LOWER($1) AND role_code IN ('OWNER', 'MANAGER') AND is_active = TRUE
-		`, strings.TrimSpace(supervisorEmail)).Scan(&supervisorID, &pinHash)
+			WHERE LOWER(email) = $1 AND role_code IN ('OWNER', 'MANAGER') AND is_active = TRUE
+		`, normEmail).Scan(&supervisorID, &supervisorRole, &pinHash)
 	})
-	if err != nil || pinHash == nil {
-		return errors.New("supervisor account or supervisor PIN is not configured")
-	}
 
-	ok, verErr := auth.VerifyPassword(strings.TrimSpace(pin), *pinHash)
-	if verErr != nil || !ok {
+	hashToCheck := dummyPINHash
+	hasRealHash := err == nil && pinHash != nil && *pinHash != ""
+	if hasRealHash {
+		hashToCheck = *pinHash
+	}
+	ok, verErr := auth.VerifyPassword(strings.TrimSpace(pin), hashToCheck)
+	if !hasRealHash || verErr != nil || !ok {
 		s.pinMu.Lock()
 		st, found := s.pinAttempts[lockKey]
 		if !found {
@@ -899,7 +1076,7 @@ func (s *Service) ReturnOrder(ctx context.Context, tenantID, orderID uuid.UUID, 
 			st.failures = 0
 		}
 		s.pinMu.Unlock()
-		return errors.New("invalid supervisor PIN")
+		return errors.New("invalid supervisor credentials or PIN")
 	}
 
 	s.pinMu.Lock()
@@ -907,19 +1084,22 @@ func (s *Service) ReturnOrder(ctx context.Context, tenantID, orderID uuid.UUID, 
 	s.pinMu.Unlock()
 
 	return db.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
-		var locID uuid.UUID
+		var locID, orderCashierID uuid.UUID
 		var status, receiptNo string
 		var grandTotal decimal.Decimal
 		if err := tx.QueryRow(ctx, `
-			SELECT location_id, status, receipt_number, grand_total
+			SELECT location_id, cashier_id, status, receipt_number, grand_total
 			FROM sales_orders
 			WHERE id = $1
 			FOR UPDATE
-		`, orderID).Scan(&locID, &status, &receiptNo, &grandTotal); err != nil {
+		`, orderID).Scan(&locID, &orderCashierID, &status, &receiptNo, &grandTotal); err != nil {
 			return err
 		}
 		if status != "COMPLETED" {
 			return fmt.Errorf("order %s with status %s cannot be returned", receiptNo, status)
+		}
+		if supervisorID == orderCashierID && strings.ToUpper(supervisorRole) != "OWNER" {
+			return ErrSelfApprovalBlocked
 		}
 
 		retID := uuid.Must(uuid.NewV7())
@@ -998,6 +1178,14 @@ func (s *Service) CreateQRISIntent(ctx context.Context, tenantID, locationID uui
 		return err
 	})
 	return intent, err
+}
+
+func (s *Service) IsDemoTenant(ctx context.Context, tenantID uuid.UUID) bool {
+	var isDemo bool
+	_ = db.WithTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT COALESCE(is_demo, FALSE) FROM tenants WHERE id = $1`, tenantID).Scan(&isDemo)
+	})
+	return isDemo
 }
 
 func (s *Service) SimulateQRISPaid(ctx context.Context, tenantID, intentID uuid.UUID) (QRISIntent, error) {

@@ -89,3 +89,33 @@ func TestSecurityHeadersHardening(t *testing.T) {
 		}
 	}
 }
+
+func TestClientIPTrustedProxyAndJTIDenylist(t *testing.T) {
+	// Untrusted public peer attempting to spoof X-Real-IP / X-Forwarded-For.
+	spoofReq := httptest.NewRequest(http.MethodGet, "/v1/auth/login", nil)
+	spoofReq.RemoteAddr = "198.51.100.7:4444"
+	spoofReq.Header.Set("X-Real-IP", "203.0.113.99")
+	spoofReq.Header.Set("X-Forwarded-For", "203.0.113.99")
+	if got := middleware.ClientIP(spoofReq); got != "198.51.100.7" {
+		t.Fatalf("untrusted spoofed header must be ignored, got %q", got)
+	}
+
+	// Trusted Docker proxy IP passing X-Real-IP.
+	proxyReq := httptest.NewRequest(http.MethodGet, "/v1/auth/login", nil)
+	proxyReq.RemoteAddr = "172.21.0.5:5555"
+	proxyReq.Header.Set("X-Real-IP", "203.0.113.42")
+	if got := middleware.ClientIP(proxyReq); got != "203.0.113.42" {
+		t.Fatalf("expected trusted proxy X-Real-IP 203.0.113.42, got %q", got)
+	}
+
+	// JTI denylist check (F2-14).
+	ctx := context.Background()
+	rl := middleware.NewRateLimiter(nil)
+	if rl.IsJTIDenied(ctx, "jti-123") {
+		t.Fatalf("expected unknown JTI not denied")
+	}
+	rl.DenyJTI(ctx, "jti-123", 5*time.Minute)
+	if !rl.IsJTIDenied(ctx, "jti-123") {
+		t.Fatalf("expected revoked JTI to be denied immediately")
+	}
+}

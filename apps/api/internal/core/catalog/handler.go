@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -479,13 +480,191 @@ func (h *Handler) CreateProduct(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			httpjson.WriteProblem(w, r, http.StatusConflict, "DUPLICATE_SKU_OR_BARCODE", "SKU or barcode already exists", "SKU atau barcode sudah terdaftar", pgErr.Detail, pgErr.Detail)
+			httpjson.WriteProblem(w, r, http.StatusConflict, "DUPLICATE_SKU_OR_BARCODE",
+				"SKU or barcode already exists", "SKU atau barcode sudah terdaftar",
+				"A product with this SKU or barcode already exists in your workspace.",
+				"Produk dengan SKU atau barcode ini sudah terdaftar di workspace Anda.")
 			return
 		}
 		httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "PRODUCT_CREATE_FAILED", "Failed to create product", "Gagal membuat produk", err.Error(), err.Error())
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusCreated, created)
+}
+
+func validateCategoryName(raw string) (string, error) {
+	cat := strings.TrimSpace(raw)
+	if len(cat) > 64 {
+		return "", errors.New("category_name must be 64 characters or fewer")
+	}
+	if strings.ContainsAny(cat, "<>") {
+		return "", errors.New("category_name cannot contain angle brackets")
+	}
+	return cat, nil
+}
+
+// UpdateProduct handles PATCH /v1/products/{id} to edit product metadata or base selling price.
+func (h *Handler) UpdateProduct(w http.ResponseWriter, r *http.Request) {
+	_, tenantID, ok := h.extractPrincipal(r.Context())
+	if !ok {
+		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required", "Autentikasi diperlukan", "Missing session.", "Sesi tidak ditemukan.")
+		return
+	}
+	prodID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpjson.WriteProblem(w, r, http.StatusBadRequest, "INVALID_ID", "Invalid product ID", "ID produk tidak valid", "Provide a valid product UUID.", "Masukkan UUID produk yang valid.")
+		return
+	}
+
+	var req struct {
+		Name            *string `json:"name"`
+		CategoryName    *string `json:"category_name"`
+		SellingPrice    *string `json:"selling_price"`
+		AllowDecimalQty *bool   `json:"allow_decimal_qty"`
+		IsActive        *bool   `json:"is_active"`
+	}
+	if err := httpjson.DecodeJSON(w, r, &req); err != nil {
+		httpjson.WriteProblem(w, r, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON payload", "Payload JSON tidak valid", "Check product fields.", "Periksa data produk.")
+		return
+	}
+
+	var cleanCat *string
+	if req.CategoryName != nil {
+		c, cErr := validateCategoryName(*req.CategoryName)
+		if cErr != nil {
+			httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "INVALID_CATEGORY", "Invalid category name", "Nama kategori tidak valid", cErr.Error(), "Nama kategori maksimal 64 karakter tanpa simbol < atau >.")
+			return
+		}
+		cleanCat = &c
+	}
+	var cleanName *string
+	if req.Name != nil {
+		n := strings.TrimSpace(*req.Name)
+		if n == "" || len(n) > 200 {
+			httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "INVALID_NAME", "Invalid product name", "Nama produk tidak valid", "Name must be between 1 and 200 characters.", "Nama produk wajib 1 hingga 200 karakter.")
+			return
+		}
+		cleanName = &n
+	}
+	var parsedPrice *decimal.Decimal
+	if req.SellingPrice != nil && strings.TrimSpace(*req.SellingPrice) != "" {
+		p, pErr := decimal.NewFromString(strings.TrimSpace(*req.SellingPrice))
+		if pErr != nil || p.IsNegative() {
+			httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "INVALID_PRICE", "Invalid selling price", "Harga jual tidak valid", "selling_price must be a non-negative decimal.", "Harga jual harus angka desimal >= 0.")
+			return
+		}
+		r2 := p.Round(2)
+		parsedPrice = &r2
+	}
+
+	var out productItem
+	err = db.WithTenantTx(r.Context(), h.pool, tenantID, func(tx pgx.Tx) error {
+		var curName, curCat, curBaseUom, curTaxCode string
+		var curTaxID uuid.UUID
+		var curAllowDec, curActive bool
+		if qErr := tx.QueryRow(ctxOrBg(r.Context()), `
+			SELECT p.name, COALESCE(p.category_name, ''), p.base_uom_code, p.tax_profile_id, tp.code, p.allow_decimal_qty, p.is_active
+			FROM products p
+			JOIN tax_profiles tp ON tp.id = p.tax_profile_id
+			WHERE p.tenant_id = $1 AND p.id = $2 AND p.deleted_at IS NULL
+			FOR UPDATE OF p
+		`, tenantID, prodID).Scan(&curName, &curCat, &curBaseUom, &curTaxID, &curTaxCode, &curAllowDec, &curActive); qErr != nil {
+			return qErr
+		}
+		if cleanName != nil {
+			curName = *cleanName
+		}
+		if cleanCat != nil {
+			curCat = *cleanCat
+		}
+		if req.AllowDecimalQty != nil {
+			curAllowDec = *req.AllowDecimalQty
+		}
+		if req.IsActive != nil {
+			curActive = *req.IsActive
+		}
+
+		if qErr := tx.QueryRow(r.Context(), `
+			UPDATE products
+			SET name = $3,
+			    category_name = $4,
+			    allow_decimal_qty = $5,
+			    is_active = $6,
+			    updated_at = NOW(),
+			    sync_seq = nextval(pg_get_serial_sequence('products', 'sync_seq'))
+			WHERE tenant_id = $1 AND id = $2
+			RETURNING id, sku, name, COALESCE(category_name, ''), base_uom_code, tax_profile_id, is_active
+		`, tenantID, prodID, curName, curCat, curAllowDec, curActive).Scan(
+			&out.ID, &out.SKU, &out.Name, &out.CategoryName, &out.BaseUomCode, &out.TaxProfileID, &out.IsActive,
+		); qErr != nil {
+			return qErr
+		}
+		out.TaxCode = curTaxCode
+
+		if parsedPrice != nil {
+			if _, uErr := tx.Exec(r.Context(), `
+				UPDATE product_uoms
+				SET base_selling_price = $3,
+				    sync_seq = nextval(pg_get_serial_sequence('product_uoms', 'sync_seq'))
+				WHERE tenant_id = $1 AND product_id = $2 AND is_base_uom = TRUE
+			`, tenantID, prodID, *parsedPrice); uErr != nil {
+				return uErr
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			httpjson.WriteProblem(w, r, http.StatusNotFound, "PRODUCT_NOT_FOUND", "Product not found", "Produk tidak ditemukan", "Product was not found in this workspace.", "Produk tidak ditemukan di workspace ini.")
+			return
+		}
+		httpjson.WriteProblem(w, r, http.StatusUnprocessableEntity, "PRODUCT_UPDATE_FAILED", "Failed to update product", "Gagal memperbarui produk", err.Error(), err.Error())
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, out)
+}
+
+// ArchiveProduct handles POST /v1/products/{id}/archive using soft-delete so the immutable stock ledger stays intact.
+func (h *Handler) ArchiveProduct(w http.ResponseWriter, r *http.Request) {
+	_, tenantID, ok := h.extractPrincipal(r.Context())
+	if !ok {
+		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required", "Autentikasi diperlukan", "Missing session.", "Sesi tidak ditemukan.")
+		return
+	}
+	prodID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpjson.WriteProblem(w, r, http.StatusBadRequest, "INVALID_ID", "Invalid product ID", "ID produk tidak valid", "Provide a valid product UUID.", "Masukkan UUID produk yang valid.")
+		return
+	}
+	err = db.WithTenantTx(r.Context(), h.pool, tenantID, func(tx pgx.Tx) error {
+		tag, qErr := tx.Exec(r.Context(), `
+			UPDATE products
+			SET is_active = FALSE,
+			    deleted_at = NOW(),
+			    updated_at = NOW(),
+			    sync_seq = nextval(pg_get_serial_sequence('products', 'sync_seq'))
+			WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
+		`, tenantID, prodID)
+		if qErr != nil {
+			return qErr
+		}
+		if tag.RowsAffected() == 0 {
+			return pgx.ErrNoRows
+		}
+		return nil
+	})
+	if err != nil {
+		httpjson.WriteProblem(w, r, http.StatusNotFound, "PRODUCT_NOT_FOUND", "Product not found", "Produk tidak ditemukan", "Product was not found or already archived.", "Produk tidak ditemukan atau sudah diarsipkan.")
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, map[string]bool{"archived": true})
+}
+
+func ctxOrBg(ctx context.Context) context.Context {
+	if ctx != nil {
+		return ctx
+	}
+	return context.Background()
 }
 
 func (h *Handler) insertProduct(ctx context.Context, tenantID uuid.UUID, req createProductReq) (productItem, bool, error) {
@@ -501,6 +680,10 @@ func (h *Handler) insertProduct(ctx context.Context, tenantID uuid.UUID, req cre
 	}
 	if sku == "" || name == "" {
 		return productItem{}, false, errors.New("sku and name are required")
+	}
+	cleanCategory, catErr := validateCategoryName(req.CategoryName)
+	if catErr != nil {
+		return productItem{}, false, catErr
 	}
 
 	sellPrice, err := decimal.NewFromString(strings.TrimSpace(req.SellingPrice))
@@ -560,7 +743,7 @@ func (h *Handler) insertProduct(ctx context.Context, tenantID uuid.UUID, req cre
 		_, execErr := tx.Exec(ctx, `
 			INSERT INTO products (id, tenant_id, sku, name, category_name, base_uom_code, tax_profile_id, allow_decimal_qty)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		`, prodID, tenantID, sku, name, strings.TrimSpace(req.CategoryName), baseUom, taxProfileID, req.AllowDecimalQty)
+		`, prodID, tenantID, sku, name, cleanCategory, baseUom, taxProfileID, req.AllowDecimalQty)
 		if execErr != nil {
 			return execErr
 		}

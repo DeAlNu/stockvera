@@ -17,12 +17,19 @@ import (
 
 const principalContextKey contextKey = "stockvera_principal"
 
+// JTIDenylistChecker checks whether a logged-out JWT ID has been revoked.
+type JTIDenylistChecker interface {
+	IsJTIDenied(ctx context.Context, jti string) bool
+}
+
 // Principal identifies the authenticated tenant user on a request.
 type Principal struct {
 	UserID   uuid.UUID
 	TenantID uuid.UUID
 	Role     string
 	Email    string
+	App      string
+	JTI      string
 }
 
 // PrincipalFromContext retrieves the authenticated Principal from context.
@@ -33,6 +40,11 @@ func PrincipalFromContext(ctx context.Context) (Principal, bool) {
 
 // Authenticate validates Bearer JWT tokens and populates Principal in context.
 func Authenticate(tokens *auth.TokenService) func(http.Handler) http.Handler {
+	return AuthenticateWithDenylist(tokens, nil)
+}
+
+// AuthenticateWithDenylist validates Bearer JWT tokens and rejects explicitly logged-out JTIs.
+func AuthenticateWithDenylist(tokens *auth.TokenService, denylist JTIDenylistChecker) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			rawAuth := r.Header.Get("Authorization")
@@ -52,11 +64,24 @@ func Authenticate(tokens *auth.TokenService) func(http.Handler) http.Handler {
 				return
 			}
 
+			if denylist != nil && claims.ID != "" && denylist.IsJTIDenied(r.Context(), claims.ID) {
+				httpjson.WriteProblem(w, r, http.StatusUnauthorized, "TOKEN_REVOKED",
+					"Session ended", "Sesi telah berakhir",
+					"This session has been signed out. Please sign in again.", "Sesi ini sudah keluar. Silakan masuk kembali.")
+				return
+			}
+
+			app := claims.App
+			if app == "" {
+				app = "backoffice"
+			}
 			ctx := context.WithValue(r.Context(), principalContextKey, Principal{
 				UserID:   claims.UserID,
 				TenantID: claims.TenantID,
 				Role:     claims.Role,
 				Email:    claims.Email,
+				App:      app,
+				JTI:      claims.ID,
 			})
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})

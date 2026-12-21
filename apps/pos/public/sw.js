@@ -1,4 +1,4 @@
-const CACHE_NAME = "stockvera-pos-shell-v2";
+const CACHE_NAME = "stockvera-pos-shell-v3";
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, "");
 const APP_SHELL_URLS = [`${SCOPE_PATH}/`, `${SCOPE_PATH}/manifest.json`];
 
@@ -27,13 +27,15 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (url.pathname.includes("/_next/static/") || url.pathname.endsWith("/manifest.json")) {
+  if (url.pathname.includes("/_next/static/") || url.pathname.endsWith("/manifest.json") || url.pathname.includes("/icons/")) {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;
         return fetch(request).then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          if (response.ok && response.type === "basic") {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
           return response;
         });
       })
@@ -45,11 +47,13 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          if (response.ok && response.type === "basic") {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(`${SCOPE_PATH}/`, copy));
+          }
           return response;
         })
-        .catch(() => caches.match(`${SCOPE_PATH}/`) || Response.error())
+        .catch(async () => (await caches.match(`${SCOPE_PATH}/`)) ?? Response.error())
     );
   }
 });

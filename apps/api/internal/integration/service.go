@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -27,12 +29,34 @@ var (
 	ErrPublicAPIDisabled = errors.New("public api module disabled on current plan")
 )
 
+var allowedAPIKeyScopes = []string{
+	"catalog:read",
+	"inventory:read",
+	"orders:read",
+}
+
 type Service struct {
-	pool *pgxpool.Pool
+	pool         *pgxpool.Pool
+	allowPrivate bool
+	requireHTTPS bool
 }
 
 func NewService(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool}
+	return &Service{
+		pool:         pool,
+		requireHTTPS: os.Getenv("APP_ENV") == "production",
+	}
+}
+
+// SetAllowPrivateTargetsForTest toggles SSRF URL checks ONLY for local httptest integration tests.
+func (s *Service) SetAllowPrivateTargetsForTest(allow bool) {
+	if os.Getenv("APP_ENV") == "production" {
+		return
+	}
+	s.allowPrivate = allow
+	if allow {
+		s.requireHTTPS = false
+	}
 }
 
 type APIKeySummary struct {
@@ -181,6 +205,18 @@ func (s *Service) CreateAPIKey(ctx context.Context, tenantID uuid.UUID, name str
 	}
 	if len(scopes) == 0 {
 		scopes = []string{"inventory:read", "catalog:read"}
+	} else {
+		cleanScopes := make([]string, 0, len(scopes))
+		for _, sc := range scopes {
+			s := strings.ToLower(strings.TrimSpace(sc))
+			if !slices.Contains(allowedAPIKeyScopes, s) {
+				return CreatedAPIKey{}, fmt.Errorf("invalid scope %q; allowed: catalog:read, inventory:read, orders:read", sc)
+			}
+			if !slices.Contains(cleanScopes, s) {
+				cleanScopes = append(cleanScopes, s)
+			}
+		}
+		scopes = cleanScopes
 	}
 	randPart, err := randomHex(18)
 	if err != nil {
@@ -292,8 +328,8 @@ func (s *Service) ListWebhooks(ctx context.Context, tenantID uuid.UUID) ([]Webho
 
 func (s *Service) CreateWebhook(ctx context.Context, tenantID uuid.UUID, rawURL string, eventTypes []string) (CreatedWebhook, error) {
 	u := strings.TrimSpace(rawURL)
-	if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
-		return CreatedWebhook{}, errors.New("webhook url must start with http:// or https://")
+	if err := ValidateWebhookURL(u, s.requireHTTPS, s.allowPrivate); err != nil {
+		return CreatedWebhook{}, err
 	}
 	if len(eventTypes) == 0 {
 		eventTypes = []string{"inventory.stock_changed", "webhook.test"}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -162,22 +163,26 @@ func (h *Handler) SendTestWebhook(w http.ResponseWriter, r *http.Request) {
 	httpjson.WriteJSON(w, http.StatusOK, map[string]string{"event_id": eventID.String(), "status": "dispatched"})
 }
 
-func (h *Handler) authenticatePublicRequest(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
+func (h *Handler) authenticatePublicRequest(w http.ResponseWriter, r *http.Request, requiredScope string) (uuid.UUID, bool) {
 	rawKey := r.Header.Get("X-API-Key")
-	tenantID, _, err := h.svc.AuthenticateAPIKey(r.Context(), rawKey)
+	tenantID, scopes, err := h.svc.AuthenticateAPIKey(r.Context(), rawKey)
 	if err != nil {
 		if errors.Is(err, ErrPublicAPIDisabled) {
-			httpjson.WriteProblem(w, r, http.StatusForbidden, "PUBLIC_API_DISABLED", "Public API upgrade required", "Perlu upgrade untuk Public API", err.Error(), "Paket langganan Anda belum mencakup akses Public API.")
+			httpjson.WriteProblem(w, r, http.StatusForbidden, "PUBLIC_API_DISABLED", "Public API upgrade required", "Perlu upgrade untuk Public API", "Public API is not enabled for this workspace.", "Public API belum aktif untuk workspace ini.")
 			return uuid.Nil, false
 		}
-		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "INVALID_API_KEY", "Invalid or revoked API key", "API key tidak valid atau dicabut", err.Error(), "API key tidak valid atau telah dicabut.")
+		httpjson.WriteProblem(w, r, http.StatusUnauthorized, "INVALID_API_KEY", "Invalid or revoked API key", "API key tidak valid atau dicabut", "Invalid or revoked API key.", "API key tidak valid atau telah dicabut.")
+		return uuid.Nil, false
+	}
+	if requiredScope != "" && !slices.Contains(scopes, requiredScope) {
+		httpjson.WriteProblem(w, r, http.StatusForbidden, "INSUFFICIENT_SCOPE", "Insufficient API key scope", "Cakupan API key tidak mencukupi", "This API key lacks the required scope: "+requiredScope, "API key ini tidak memiliki izin scope: "+requiredScope)
 		return uuid.Nil, false
 	}
 	return tenantID, true
 }
 
 func (h *Handler) PublicListProducts(w http.ResponseWriter, r *http.Request) {
-	tenantID, ok := h.authenticatePublicRequest(w, r)
+	tenantID, ok := h.authenticatePublicRequest(w, r, "catalog:read")
 	if !ok {
 		return
 	}
@@ -190,7 +195,7 @@ func (h *Handler) PublicListProducts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) PublicListBalances(w http.ResponseWriter, r *http.Request) {
-	tenantID, ok := h.authenticatePublicRequest(w, r)
+	tenantID, ok := h.authenticatePublicRequest(w, r, "inventory:read")
 	if !ok {
 		return
 	}

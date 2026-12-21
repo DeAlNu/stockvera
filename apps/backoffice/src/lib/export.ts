@@ -5,7 +5,11 @@ export interface ExportSheet {
 }
 
 function escapeCSVCell(val: string | number | boolean | null | undefined): string {
-  const s = val === null || val === undefined ? "" : String(val);
+  let s = val === null || val === undefined ? "" : String(val);
+  // Neutralize spreadsheet formula injection prefixes (F2-12).
+  if (/^[=+\-@\t\r]/.test(s)) {
+    s = "'" + s;
+  }
   if (/[",\r\n]/.test(s)) {
     return `"${s.replace(/"/g, '""')}"`;
   }

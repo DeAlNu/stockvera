@@ -43,48 +43,88 @@ export interface ApiProblem {
 }
 
 let inflightRefresh: Promise<string | null> | null = null;
+let memoryAccessToken: string | null = null;
+let authChannel: BroadcastChannel | null = null;
+
+function getAuthChannel(): BroadcastChannel | null {
+  if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return null;
+  if (!authChannel) {
+    authChannel = new BroadcastChannel("stockvera-auth");
+    authChannel.onmessage = (ev) => {
+      if (ev.data?.type === "token" && typeof ev.data.token === "string") {
+        memoryAccessToken = ev.data.token;
+        if (ev.data.session) {
+          window.dispatchEvent(new CustomEvent("stockvera:token-refreshed", { detail: ev.data.session }));
+        }
+      } else if (ev.data?.type === "logout") {
+        memoryAccessToken = null;
+        window.dispatchEvent(new CustomEvent("stockvera:signed-out"));
+      }
+    };
+  }
+  return authChannel;
+}
+
+if (typeof window !== "undefined") {
+  // Purge any legacy persisted access tokens (SEC-03: keep access tokens in memory only).
+  localStorage.removeItem("stockvera_access_token");
+  sessionStorage.removeItem("stockvera_access_token");
+  getAuthChannel();
+}
+
+export function hasSessionHint(): boolean {
+  if (typeof document === "undefined") return false;
+  return document.cookie.split(";").some((c) => c.trim().startsWith("sv_has_session=1"));
+}
 
 export function getStoredAccessToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return sessionStorage.getItem("stockvera_access_token") || localStorage.getItem("stockvera_access_token");
+  return memoryAccessToken;
 }
 
 export function setStoredAccessToken(token: string, sessionMode?: string): void {
+  memoryAccessToken = token;
   if (typeof window === "undefined") return;
-  const activeMode = sessionMode || localStorage.getItem("stockvera_session_mode") || "device_remember";
-  if (activeMode === "tab_session") {
-    sessionStorage.setItem("stockvera_access_token", token);
-    localStorage.removeItem("stockvera_access_token");
-  } else {
-    localStorage.setItem("stockvera_access_token", token);
-    sessionStorage.removeItem("stockvera_access_token");
-  }
+  localStorage.removeItem("stockvera_access_token");
+  sessionStorage.removeItem("stockvera_access_token");
   if (sessionMode) {
     localStorage.setItem("stockvera_session_mode", sessionMode);
   }
 }
 
 export function clearStoredAccessToken(): void {
+  memoryAccessToken = null;
   if (typeof window === "undefined") return;
   localStorage.removeItem("stockvera_access_token");
   sessionStorage.removeItem("stockvera_access_token");
+  getAuthChannel()?.postMessage({ type: "logout" });
+}
+
+async function runSingleTabRefresh(): Promise<string | null> {
+  const res = await fetch(`${API_BASE_URL}/v1/auth/refresh`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "X-Stockvera-App": "backoffice" },
+  });
+  if (!res.ok) return null;
+  const data = (await res.json()) as SessionData;
+  if (typeof window !== "undefined" && data.access_token) {
+    setStoredAccessToken(data.access_token, data.session_mode);
+    window.dispatchEvent(new CustomEvent("stockvera:token-refreshed", { detail: data }));
+    getAuthChannel()?.postMessage({ type: "token", token: data.access_token, session: data });
+  }
+  return data.access_token || null;
 }
 
 export async function tryRefreshAccessToken(): Promise<string | null> {
   if (inflightRefresh) return inflightRefresh;
   inflightRefresh = (async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/v1/auth/refresh`, {
-        method: "POST",
-        credentials: "include",
-      });
-      if (!res.ok) return null;
-      const data = (await res.json()) as SessionData;
-      if (typeof window !== "undefined" && data.access_token) {
-        setStoredAccessToken(data.access_token, data.session_mode);
-        window.dispatchEvent(new CustomEvent("stockvera:token-refreshed", { detail: data }));
+      if (typeof navigator !== "undefined" && navigator.locks?.request) {
+        return await navigator.locks.request("stockvera-auth-refresh", async () => {
+          return await runSingleTabRefresh();
+        });
       }
-      return data.access_token || null;
+      return await runSingleTabRefresh();
     } catch {
       return null;
     } finally {
@@ -105,6 +145,7 @@ async function apiRequest<T>(
   const headers = new Headers(opts.headers);
   headers.set("Content-Type", "application/json");
   headers.set("Accept-Language", locale);
+  headers.set("X-Stockvera-App", "backoffice");
   if (activeToken) {
     headers.set("Authorization", `Bearer ${activeToken}`);
   }
@@ -133,6 +174,18 @@ async function apiRequest<T>(
   }
 
   return (await res.json()) as T;
+}
+
+export async function createDemoSession(
+  role: "owner" | "manager" | "warehouse" | "cashier" | "accountant",
+  locale: string
+): Promise<SessionData> {
+  return apiRequest<SessionData>(
+    "/v1/demo/session",
+    { method: "POST", body: JSON.stringify({ role: role.toUpperCase() }) },
+    undefined,
+    locale
+  );
 }
 
 export async function registerWorkspace(payload: {
@@ -1201,7 +1254,45 @@ export async function archiveAuditNow(
   olderThanDays: number,
   locale: string
 ): Promise<AuditArchiveSummary> {
-  return apiRequest("/v1/audit/archive-now", { method: "POST", body: JSON.stringify({ older_than_days: olderThanDays }) }, token, locale);
+  return apiRequest(
+    "/v1/audit/archive-now",
+    { method: "POST", body: JSON.stringify({ older_than_days: olderThanDays, confirm: true }) },
+    token,
+    locale
+  );
+}
+
+export async function updateProduct(
+  token: string,
+  productId: string,
+  payload: {
+    name?: string;
+    category_name?: string;
+    selling_price?: string;
+    allow_decimal_qty?: boolean;
+    is_active?: boolean;
+  },
+  locale: string
+): Promise<ProductItem> {
+  return apiRequest<ProductItem>(
+    `/v1/products/${encodeURIComponent(productId)}`,
+    { method: "PATCH", body: JSON.stringify(payload) },
+    token,
+    locale
+  );
+}
+
+export async function archiveProduct(
+  token: string,
+  productId: string,
+  locale: string
+): Promise<{ archived: boolean }> {
+  return apiRequest<{ archived: boolean }>(
+    `/v1/products/${encodeURIComponent(productId)}/archive`,
+    { method: "POST", body: JSON.stringify({}) },
+    token,
+    locale
+  );
 }
 
 // Real-Time Deep Analytics & Conflict-Free Pulse

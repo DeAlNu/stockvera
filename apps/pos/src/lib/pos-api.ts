@@ -12,7 +12,54 @@ import type {
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8080";
 export const PRINT_BRIDGE_URL = process.env.NEXT_PUBLIC_PRINT_BRIDGE_URL ?? "http://127.0.0.1:9191";
-export const POS_SESSION_KEY = "stockvera_pos_session";
+export const POS_SESSION_KEY = "stockvera_pos_profile";
+
+let memoryPosToken: string | null = null;
+
+if (typeof window !== "undefined") {
+  // Purge legacy token storage key so access tokens live strictly in memory (SEC-03).
+  localStorage.removeItem("stockvera_pos_session");
+}
+
+export function hasPosSessionHint(): boolean {
+  if (typeof document === "undefined") return false;
+  return document.cookie.split(";").some((c) => c.trim().startsWith("sv_pos_has_session=1"));
+}
+
+export function getPosAccessToken(): string | null {
+  return memoryPosToken;
+}
+
+export function setPosAccessToken(token: string | null): void {
+  memoryPosToken = token;
+}
+
+export function savePosProfile(session: PosSession): void {
+  memoryPosToken = session.access_token;
+  if (typeof window === "undefined") return;
+  const { access_token: _omit, ...profile } = session;
+  void _omit;
+  localStorage.setItem(POS_SESSION_KEY, JSON.stringify(profile));
+}
+
+export function clearPosProfile(): void {
+  memoryPosToken = null;
+  if (typeof window === "undefined") return;
+  localStorage.removeItem(POS_SESSION_KEY);
+  localStorage.removeItem("stockvera_pos_session");
+}
+
+export function loadPosProfile(): Omit<PosSession, "access_token"> | null {
+  if (typeof window === "undefined") return null;
+  const raw = localStorage.getItem(POS_SESSION_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as Omit<PosSession, "access_token">;
+  } catch {
+    localStorage.removeItem(POS_SESSION_KEY);
+    return null;
+  }
+}
 
 export interface PosSession {
   access_token: string;
@@ -92,22 +139,30 @@ export interface QRISIntent {
   paid_at?: string;
 }
 
-let posInflightRefresh: Promise<string | null> | null = null;
+let posInflightRefresh: Promise<PosSession | null> | null = null;
 
-async function refreshPosToken(): Promise<string | null> {
+export async function refreshPosSession(expectedUserId?: string): Promise<PosSession | null> {
   if (posInflightRefresh) return posInflightRefresh;
   posInflightRefresh = (async () => {
     try {
       const res = await fetch(`${API_BASE_URL}/v1/auth/refresh`, {
         method: "POST",
         credentials: "include",
+        headers: { "X-Stockvera-App": "pos" },
       });
       if (!res.ok) return null;
       const fresh = (await res.json()) as PosSession;
-      if (typeof window !== "undefined" && fresh.access_token) {
-        localStorage.setItem(POS_SESSION_KEY, JSON.stringify(fresh));
+      if (!fresh?.access_token || !fresh?.user?.id) return null;
+      // F2-10: Refuse silent identity switches if refresh cookie belongs to another user.
+      if (expectedUserId && fresh.user.id !== expectedUserId) {
+        clearPosProfile();
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("stockvera:pos-identity-changed"));
+        }
+        return null;
       }
-      return fresh.access_token || null;
+      savePosProfile(fresh);
+      return fresh;
     } catch {
       return null;
     } finally {
@@ -124,11 +179,13 @@ async function posRequest<T>(
   locale = "en",
   retried = false
 ): Promise<T> {
+  const activeToken = retried ? memoryPosToken || token : token || memoryPosToken || undefined;
   const headers = new Headers(opts.headers);
   headers.set("Content-Type", "application/json");
   headers.set("Accept-Language", locale);
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
+  headers.set("X-Stockvera-App", "pos");
+  if (activeToken) {
+    headers.set("Authorization", `Bearer ${activeToken}`);
   }
 
   const res = await fetch(`${API_BASE_URL}${path}`, {
@@ -137,10 +194,11 @@ async function posRequest<T>(
     credentials: "include",
   });
 
-  if (res.status === 401 && !retried && token && !path.startsWith("/v1/auth/")) {
-    const freshToken = await refreshPosToken();
-    if (freshToken) {
-      return posRequest<T>(path, opts, freshToken, locale, true);
+  if (res.status === 401 && !retried && activeToken && !path.startsWith("/v1/auth/")) {
+    const existing = loadPosProfile();
+    const fresh = await refreshPosSession(existing?.user?.id);
+    if (fresh?.access_token) {
+      return posRequest<T>(path, opts, fresh.access_token, locale, true);
     }
   }
 
@@ -155,6 +213,10 @@ async function posRequest<T>(
     throw new Error(message);
   }
   return (await res.json()) as T;
+}
+
+export async function fetchPosAppearance(token: string, locale = "en"): Promise<AppearancePreferences> {
+  return posRequest<AppearancePreferences>("/v1/preferences/appearance", { method: "GET" }, token, locale);
 }
 
 export async function posLogin(

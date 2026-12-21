@@ -2,21 +2,23 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useAppearance } from "@/components/AppearanceProvider";
-import { loginWorkspace, registerWorkspace } from "@/lib/api";
+import { createDemoSession, loginWorkspace, registerWorkspace } from "@/lib/api";
 
-const DEMO_ROLES = [
-  { key: "owner", label: "Owner", email: "owner@demomart.stockvera.id" },
-  { key: "manager", label: "Manager", email: "manager@demomart.stockvera.id" },
-  { key: "warehouse", label: "Gudang / WMS", email: "warehouse@demomart.stockvera.id" },
-  { key: "cashier", label: "Kasir Sudirman", email: "cashier@demomart.stockvera.id" },
-  { key: "accountant", label: "Akuntan", email: "accountant@demomart.stockvera.id" },
+type DemoRoleKey = "owner" | "manager" | "warehouse" | "cashier" | "accountant";
+
+const DEMO_ROLES: Array<{ key: DemoRoleKey; label: string }> = [
+  { key: "owner", label: "Owner" },
+  { key: "manager", label: "Manager" },
+  { key: "warehouse", label: "Gudang / WMS" },
+  { key: "cashier", label: "Kasir Sudirman" },
+  { key: "accountant", label: "Akuntan" },
 ];
 
 export default function LoginPage() {
   const router = useRouter();
-  const { dict, locale, toggleLocale, setAuthenticatedSession } = useAppearance();
+  const { dict, locale, toggleLocale, session, hydrated, setAuthenticatedSession, signOut } = useAppearance();
   const isID = locale === "id";
 
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -25,37 +27,77 @@ export default function LoginPage() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [currency, setCurrency] = useState("IDR");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  const launchDemoRole = useCallback(
+    async (role: DemoRoleKey) => {
+      setErrorMsg(null);
+      setSuccessMsg(null);
+      setLoading(true);
+      try {
+        const nextSess = await createDemoSession(role, locale);
+        setAuthenticatedSession(nextSess);
+        setSuccessMsg(
+          isID
+            ? `Sesi demo ${nextSess.user.role_code} siap. Mengarahkan ke dasbor...`
+            : `Demo ${nextSess.user.role_code} session ready. Redirecting...`
+        );
+        router.push("/dashboard");
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : "Failed to start demo session");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [isID, locale, router, setAuthenticatedSession]
+  );
+
+  // Support passwordless deep-link from landing showcase (?demo=owner).
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (!hydrated || session || typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
-    const demoKey = params.get("demo");
+    const demoKey = params.get("demo")?.toLowerCase();
     if (demoKey) {
-      const matched = DEMO_ROLES.find((r) => r.key === demoKey.toLowerCase()) || DEMO_ROLES[0];
-      setMode("login");
-      setTenantCode("demo-mart");
-      setEmail(matched.email);
-      setPassword("DemoStockvera2026!");
+      const matched = DEMO_ROLES.find((r) => r.key === demoKey) || DEMO_ROLES[0];
+      void launchDemoRole(matched.key);
     }
-  }, []);
-
-  function fillDemo(demoEmail: string) {
-    setMode("login");
-    setErrorMsg(null);
-    setTenantCode("demo-mart");
-    setEmail(demoEmail);
-    setPassword("DemoStockvera2026!");
-  }
+  }, [hydrated, session, launchDemoRole]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
+    setSuccessMsg(null);
+
+    if (mode === "register") {
+      if (password !== confirmPassword) {
+        setErrorMsg(
+          isID
+            ? "Konfirmasi kata sandi tidak cocok."
+            : "Password confirmation does not match."
+        );
+        return;
+      }
+      const lowPW = password.toLowerCase();
+      const tc = tenantCode.trim().toLowerCase();
+      const localPart = email.split("@")[0]?.trim().toLowerCase() || "";
+      if ((tc.length >= 3 && lowPW.includes(tc)) || (localPart.length >= 3 && lowPW.includes(localPart))) {
+        setErrorMsg(
+          isID
+            ? "Kata sandi tidak boleh mengandung kode workspace atau nama pengguna email."
+            : "Password cannot contain your workspace code or email username."
+        );
+        return;
+      }
+    }
+
     setLoading(true);
     try {
-      const session =
+      const nextSess =
         mode === "register"
           ? await registerWorkspace(
               {
@@ -78,7 +120,12 @@ export default function LoginPage() {
               locale
             );
 
-      setAuthenticatedSession(session);
+      setAuthenticatedSession(nextSess);
+      setSuccessMsg(
+        isID
+          ? `Berhasil masuk sebagai ${nextSess.user.full_name}. Mengarahkan...`
+          : `Signed in as ${nextSess.user.full_name}. Redirecting...`
+      );
       router.push("/dashboard");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Authentication failed");
@@ -88,7 +135,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px 16px" }}>
+    <main style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px 16px" }}>
       <div className="sv-panel" style={{ width: "100%", maxWidth: 460, display: "flex", flexDirection: "column", gap: 18 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
           <div className="sv-brand">
@@ -99,7 +146,9 @@ export default function LoginPage() {
               <rect x="19" y="16" width="8" height="11" rx="2" fill="var(--sv-emerald)" />
             </svg>
             <div>
-              <div className="sv-brand-title">{dict.brand.name}</div>
+              <h1 className="sv-brand-title" style={{ margin: 0, fontSize: 18 }}>
+                {dict.brand.name}
+              </h1>
               <div className="sv-brand-sub">{mode === "register" ? dict.auth.registerTitle : dict.auth.signInTitle}</div>
             </div>
           </div>
@@ -109,9 +158,59 @@ export default function LoginPage() {
           </button>
         </div>
 
+        {/* U-06: Show active session card instead of blank login form when already signed in */}
+        {hydrated && session ? (
+          <section
+            id="active-session-card"
+            style={{
+              border: "1px solid var(--sv-border-strong)",
+              background: "var(--sv-accent-tint)",
+              borderRadius: 14,
+              padding: 16,
+              display: "flex",
+              flexDirection: "column",
+              gap: 10,
+            }}
+          >
+            <strong style={{ fontSize: 15 }}>
+              {isID ? "Sesi Aktif Ditemukan" : "Active Session Detected"}
+            </strong>
+            <p className="sv-muted" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5 }}>
+              {isID
+                ? `Anda sedang masuk sebagai ${session.user.full_name} (${session.user.email} · ${session.user.role_code}) di ${session.tenant.name}.`
+                : `You are signed in as ${session.user.full_name} (${session.user.email} · ${session.user.role_code}) in ${session.tenant.name}.`}
+            </p>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <Link href="/dashboard" className="sv-btn sv-btn-primary">
+                {isID ? "Lanjutkan ke Dasbor" : "Continue to Dashboard"}
+              </Link>
+              <button type="button" className="sv-btn sv-btn-outline" onClick={() => void signOut()}>
+                {isID ? "Keluar & Ganti Akun" : "Sign Out & Switch"}
+              </button>
+            </div>
+          </section>
+        ) : null}
+
         {errorMsg ? (
           <div className="sv-error-box" role="alert" id="auth-error-banner">
             {errorMsg}
+          </div>
+        ) : null}
+
+        {successMsg ? (
+          <div
+            role="status"
+            style={{
+              padding: "10px 14px",
+              borderRadius: 12,
+              border: "1px solid var(--sv-emerald)",
+              background: "var(--sv-emerald-bg)",
+              color: "var(--sv-emerald-text)",
+              fontSize: 13,
+              fontWeight: 600,
+            }}
+          >
+            {successMsg}
           </div>
         ) : null}
 
@@ -120,6 +219,9 @@ export default function LoginPage() {
             <label htmlFor="input-tenant-code">{dict.auth.workspaceCode}</label>
             <input
               id="input-tenant-code"
+              name="organization"
+              autoComplete="organization"
+              maxLength={32}
               className="sv-input sv-mono"
               value={tenantCode}
               onChange={(e) => setTenantCode(e.target.value)}
@@ -134,6 +236,8 @@ export default function LoginPage() {
                 <label htmlFor="input-tenant-name">{dict.auth.workspaceName}</label>
                 <input
                   id="input-tenant-name"
+                  name="tenant_name"
+                  maxLength={120}
                   className="sv-input"
                   value={tenantName}
                   onChange={(e) => setTenantName(e.target.value)}
@@ -145,6 +249,9 @@ export default function LoginPage() {
                 <label htmlFor="input-full-name">{dict.auth.fullName}</label>
                 <input
                   id="input-full-name"
+                  name="name"
+                  autoComplete="name"
+                  maxLength={120}
                   className="sv-input"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
@@ -154,7 +261,7 @@ export default function LoginPage() {
               </div>
               <div className="sv-field">
                 <label htmlFor="input-currency">Currency</label>
-                <select id="input-currency" className="sv-input" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                <select id="input-currency" name="currency" className="sv-input" value={currency} onChange={(e) => setCurrency(e.target.value)}>
                   <option value="IDR">IDR (Indonesian Rupiah)</option>
                   <option value="USD">USD (US Dollar)</option>
                 </select>
@@ -166,7 +273,10 @@ export default function LoginPage() {
             <label htmlFor="input-email">{dict.auth.email}</label>
             <input
               id="input-email"
+              name="email"
               type="email"
+              autoComplete="email"
+              maxLength={254}
               className="sv-input"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -176,11 +286,24 @@ export default function LoginPage() {
           </div>
 
           <div className="sv-field">
-            <label htmlFor="input-password">{dict.auth.password}</label>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <label htmlFor="input-password">{dict.auth.password}</label>
+              <button
+                type="button"
+                className="sv-muted"
+                onClick={() => setShowPassword((p) => !p)}
+                style={{ background: "none", border: "none", fontSize: 12, fontWeight: 700, cursor: "pointer", padding: "2px 4px" }}
+              >
+                {showPassword ? (isID ? "Sembunyikan" : "Hide") : (isID ? "Tampilkan" : "Show")}
+              </button>
+            </div>
             <input
               id="input-password"
-              type="password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete={mode === "register" ? "new-password" : "current-password"}
               minLength={8}
+              maxLength={128}
               className="sv-input"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -188,6 +311,27 @@ export default function LoginPage() {
               required
             />
           </div>
+
+          {mode === "register" ? (
+            <div className="sv-field">
+              <label htmlFor="input-confirm-password">
+                {isID ? "Konfirmasi Kata Sandi" : "Confirm Password"}
+              </label>
+              <input
+                id="input-confirm-password"
+                name="confirm_password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={128}
+                className="sv-input"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder={isID ? "Ketik ulang kata sandi" : "Re-type password"}
+                required
+              />
+            </div>
+          ) : null}
 
           <button type="submit" className="sv-btn sv-btn-primary" id="btn-auth-submit" disabled={loading} style={{ minHeight: 46, marginTop: 4 }}>
             {loading ? "..." : mode === "register" ? dict.auth.createWorkspaceBtn : dict.auth.signInBtn}
@@ -200,6 +344,8 @@ export default function LoginPage() {
           className="sv-btn sv-btn-outline"
           onClick={() => {
             setErrorMsg(null);
+            setSuccessMsg(null);
+            setConfirmPassword("");
             setMode((m) => (m === "login" ? "register" : "login"));
           }}
         >
@@ -209,16 +355,20 @@ export default function LoginPage() {
         {mode === "login" ? (
           <div style={{ borderTop: "1px solid var(--sv-border)", paddingTop: 14, display: "flex", flexDirection: "column", gap: 8 }}>
             <div className="sv-muted" style={{ fontSize: 12, fontWeight: 700 }}>
-              {isID ? "Akses Cepat Simulasi Portofolio (demo-mart):" : "One-Click Portfolio Demo Presets (demo-mart):"}
+              {isID
+                ? "Masuk Instan Simulasi Portofolio (Tanpa Kata Sandi):"
+                : "Instant Passwordless Portfolio Demo (demo-mart):"}
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
               {DEMO_ROLES.map((r) => (
                 <button
                   key={r.key}
                   type="button"
+                  id={`btn-demo-${r.key}`}
+                  disabled={loading}
                   className="sv-chip"
                   style={{ fontSize: 11.5, padding: "5px 10px" }}
-                  onClick={() => fillDemo(r.email)}
+                  onClick={() => void launchDemoRole(r.key)}
                 >
                   {r.label}
                 </button>
@@ -233,6 +383,6 @@ export default function LoginPage() {
           </Link>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
