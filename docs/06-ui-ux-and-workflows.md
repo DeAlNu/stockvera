@@ -143,14 +143,14 @@ Layar kasir dirancang untuk **kecepatan tinggi tanpa mouse** (*keyboard-first & 
 
 ---
 
-## 4. Aset Desain UI/UX Lengkap (FigCraft & Figma-Compatible)
+## 4. Aset Desain UI/UX Lengkap (UI Kit & Figma-Compatible)
 
-Seluruh rancangan UI/UX high-fidelity dibangun di **ArtCraft FigCraft** mengikuti aturan **AntiSlop** (`.agents/skills/antislop*`) dan token warna WCAG-verified Stockvera:
+Seluruh rancangan UI/UX high-fidelity dibangun mengikuti standar kontras WCAG 2.2 AA/AAA dan token warna terverifikasi Stockvera:
 
 | File / Layar | Deskripsi | Lokasi |
 | :--- | :--- | :--- |
-| **Source Native FigCraft** | File desain interaktif lengkap (5 halaman, dapat dibuka & diedit di FigCraft) | [stockvera-uiux.figcraft](./ui-designs/stockvera-uiux.figcraft) |
-| **Figma Export (`.fig`)** | Salinan `.fig` eksperimental hasil ekspor langsung FigCraft | [stockvera-uiux.fig](./ui-designs/stockvera-uiux.fig) |
+| **Source UI Kit Native** | File desain interaktif lengkap (5 halaman, dapat dibuka & diedit) | [stockvera-uiux.figcraft](./ui-designs/stockvera-uiux.figcraft) |
+| **Figma Export (`.fig`)** | Salinan `.fig` kompatibel untuk impor dan peninjauan di Figma | [stockvera-uiux.fig](./ui-designs/stockvera-uiux.fig) |
 | **01 Design System & Tokens** | Palet warna WCAG, skala tipografi, tombol, multi-UoM switcher, serta state Empty/Loading/Error | [01-design-system.png](./ui-designs/01-design-system.png) |
 | **02 POS Cashier Terminal** | Layar kasir cepat keyboard-first (`F1`–`F9`), grid SKU, keranjang multi-UoM & auto wholesale tier | [02-pos-cashier.png](./ui-designs/02-pos-cashier.png) |
 | **03 POS Offline Mode & Checkout** | Banner antrean offline, pembayaran Tunai (Dynamic QRIS nonaktif aman), dan preview struk thermal 58mm 1-bit | [03-pos-offline-payment.png](./ui-designs/03-pos-offline-payment.png) |

@@ -1,4 +1,4 @@
-# Append this block to /opt/edge/Caddyfile (or deploy/edge/Caddyfile) before the rajal. block.
+# Append this block to your edge Caddyfile (e.g. /opt/edge/Caddyfile).
 # Stockvera (/opt/stockvera): bound strictly to 127.0.0.1:8084.
 # Do NOT import security_headers (CSP is managed by Stockvera apps).
 stockvera.dealnu.web.id {

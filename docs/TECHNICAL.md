@@ -154,6 +154,8 @@ Primary Go dependencies (`apps/api/go.mod`): `chi/v5`, `pgx/v5`, `shopspring/dec
 | **Privilege escalation & sensitive data exposure** | Strict rank check `OWNER(4) > MANAGER(3) > ACCOUNTANT/WAREHOUSE(2) > CASHIER(1)`; last-owner demotion blocked; cashiers receive `403` on `/v1/reports/dashboard-summary` and zeroed `avg_cost`/`valuation` on `/v1/inventory/balances` and `sync/pull`; public API keys are SHA-256 hashed with allowlisted scopes (`catalog:read`, `inventory:read`, `orders:read`). | [team/service.go](../apps/api/internal/core/team/service.go), [inventory/handler.go](../apps/api/internal/core/inventory/handler.go), [integration/handler.go](../apps/api/internal/integration/handler.go) |
 | **Error leakage, clickjacking & CSV injection** | RFC 7807 `application/problem+json` for all errors including 404/405 with 5xx internal error redaction and `request_id`; `X-Frame-Options: DENY`, CSP, HSTS, COOP/CORP; CSV formula prefix neutralization (`/^[=+\-@\t\r]/`). | [httpjson.go](../apps/api/internal/platform/httpjson/httpjson.go), [export.ts](../apps/backoffice/src/lib/export.ts) |
 
+For responsible vulnerability disclosure and live sandbox scope rules, see [SECURITY.md](../SECURITY.md).
+
 ## 7. REST API Surface Summary (`/v1`)
 
 All authenticated routes in [apps/api/cmd/server/main.go](../apps/api/cmd/server/main.go) pass through `AuthenticateWithDenylist` and `audit.Middleware`, then per-module and per-role middleware.

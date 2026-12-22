@@ -1,22 +1,22 @@
 # 09 - Riset UI/UX Mendalam, Referensi Industri & 3 Arah Visual Baru Stockvera
 
 **Tanggal:** 17 Desember 2026  
-**Tujuan:** Mengangkat standar desain UI/UX Stockvera dari tampilan fungsional datar (*wireframey*) menuju kualitas produk komersial berkarakter tinggi (setara Square, Shopify POS, Katana, Ramp, dan Mercury), dipandu oleh 4 lapis skill desain.
+**Tujuan:** Mengangkat standar desain UI/UX Stockvera dari tampilan fungsional datar (*wireframey*) menuju kualitas produk komersial berkarakter tinggi (setara Square, Shopify POS, Katana, Ramp, dan Mercury), dipandu oleh metodologi desain 4 lapis.
 
 ---
 
 ## 1. Audit Jujur Desain v1 ("Sterile Default" Post-Mortem)
 
-Desain v1 (`docs/ui-designs/01`–`05`) telah bebas dari pelanggaran aksesibilitas dan lolos aturan dasar AntiSlop, namun secara pengalaman visual masih jatuh ke kategori **"Sterile Default"**:
+Desain v1 (`docs/ui-designs/01`–`05`) telah bebas dari pelanggaran aksesibilitas dan lolos audit kebersihan dasar, namun secara pengalaman visual masih jatuh ke kategori **"Sterile Default"**:
 
 | Kelemahan Spesifik di v1 | Dampak pada Persepsi Produk | Solusi Terarah untuk v2 |
 | :--- | :--- | :--- |
 | **1. Terlalu Datar (Flat Wireframe)** | Kartu putih dengan border abu tipis di atas `#F8FAFC` tanpa depth taktil membuat layar terasa seperti mockup admin generik. | Terapkan *micro-elevation* terukur (border hangat + diffused shadow halus 1–2 lapis fokus) dan pemisahan kedalaman zona kerja vs panel aksi. |
-| **2. Kartu Produk POS Tanpa Kode Visual** | Kasir membaca 8 kotak identik yang semuanya tampak sama, sehingga pemindaian mata melambat di jam ramai. | Adopsi pola **Square / Shopify Smart Grid**: strip kode warna kategori fungsional (`Groceries`, `Beverages`, `Wholesale`), ikon kategori kustom dari VectorCraft, dan penekanan visual pada item *fast-moving* vs *low stock*. |
+| **2. Kartu Produk POS Tanpa Kode Visual** | Kasir membaca 8 kotak identik yang semuanya tampak sama, sehingga pemindaian mata melambat di jam ramai. | Adopsi pola **Square / Shopify Smart Grid**: strip kode warna kategori fungsional (`Groceries`, `Beverages`, `Wholesale`), ikon kategori kustom, dan penekanan visual pada item *fast-moving* vs *low stock*. |
 | **3. Shortcut Keyboard Hanya Teks Polos** | Baris shortcut di bawah layar kurang mengundang interaksi cepat kasir. | Tampilkan **Tactile Keycap Badges** (`[F1]`, `[F3]`, `[F8]`) langsung menempel pada kontrol terkait agar memori otot kasir terbentuk cepat. |
 | **4. Kurang Visualisasi Alokasi Stok di WMS** | Tabel ledger & kartu KPI hanya menampilkan angka mentah tanpa indikasi proporsi lokasi/ambang batas. | Tambahkan **Stock Allocation Micro-Bars** (Gudang Pusat vs Toko vs In-Transit vs Reorder Point) terinspirasi dari **Katana**. |
-| **5. Ikonografi & Ruang Kosong Belum Berkarakter** | Kurangnya ikon vektor kustom spesifik ritel/gudang membuat identitas produk belum terasa kuat jika logo ditutup. | Gunakan ikon vektor kustom non-generik (dari **ArtCraft VectorCraft**) serta pasangan tipografi berkarakter. |
-| **6. Satu Skill Filter Belum Cukup** | `anti-slop` berfungsi sebagai filter kebersihan, bukan sumber *creative direction*. | Lengkapi dengan 3 skill arah desain: `frontend-design` (Anthropic), `impeccable` (Design Director polish), dan `ui-ux-pro-max` (pattern intelligence). |
+| **5. Ikonografi & Ruang Kosong Belum Berkarakter** | Kurangnya ikon vektor kustom spesifik ritel/gudang membuat identitas produk belum terasa kuat jika logo ditutup. | Gunakan ikon vektor kustom non-generik serta pasangan tipografi berkarakter. |
+| **6. Filter Kebersihan Saja Belum Cukup** | Audit aksesibilitas dan kerapian berfungsi sebagai pagar kualitas, bukan sumber *creative direction*. | Lengkapi dengan 3 tahap arah desain: riset pola UX industri, arah estetika & komposisi spasial, serta review tipografi dan polesan akhir. |
 
 ---
 
@@ -51,16 +51,16 @@ Desain v1 (`docs/ui-designs/01`–`05`) telah bebas dari pelanggaran aksesibilit
 
 ---
 
-## 3. Arsitektur 4-Layer Design Intelligence (Skills + Tools)
+## 3. Metodologi Desain 4 Lapis
 
-Untuk memastikan UI/UX v2 (maupun implementasi frontend Next.js di Phase 1–3) memiliki kualitas estetika tinggi sekaligus bebas slop, workspace Stockvera mengaktifkan 4 lapisan skill secara berurutan:
+Untuk memastikan UI/UX v2 (maupun implementasi frontend Next.js di Phase 1–3) memiliki kualitas estetika tinggi sekaligus konsisten secara aksesibilitas, proses desain Stockvera melewati 4 tahap berurutan:
 
-1. **Layer 1: `ui-ux-pro-max` (`nextlevelbuilder/ui-ux-pro-max-skill`)**: Menyediakan basis referensi pola UX industri (POS, dashboard inventori, tabel data, alur onboarding) dan kombinasi palet/tipografi teruji.
-2. **Layer 2: `frontend-design` (`anthropics/skills`)**: Mendorong keputusan estetika yang berani, komposisi spasial berkarakter, variasi ritme visual, dan menghindari tampilan template datar.
-3. **Layer 3: `impeccable` (`pbakaus/impeccable`)**: Bertindak sebagai *Design Director* melalui fase critique, typeset, colorize, dan visual polish pada ukuran layar asli.
-4. **Layer 4: `antislop` + sub-skills (`miqdadbadjuber/anti-slop`)**: Filter kepatuhan ketat berupa verifikasi matematis kontras WCAG 2.2 (`contrast-check.py`), larangan em dash & data fiktif, reflow mobile `>= 44px`, dan *Delivery Gate*.
+1. **Tahap 1: Riset Pola UX Industri:** Memetakan pola antarmuka ritel & pergudangan (POS, dashboard inventori, tabel data padat, alur onboarding) serta kombinasi palet dan tipografi yang teruji.
+2. **Tahap 2: Arah Visual & Komposisi:** Menetapkan keputusan estetika, hierarki spasial, ritme layout, dan karakter visual agar antarmuka tidak terasa generik.
+3. **Tahap 3: Critique, Tipografi & Polesan:** Melakukan peninjauan ukuran asli layar terhadap spasi, keterbacaan angka tabular, bobot font, dan kejelasan state interaksi.
+4. **Tahap 4: Audit Kepatuhan WCAG 2.2:** Memverifikasi rasio kontras warna secara matematis (`>= 4.5:1` teks normal, `>= 3:1` teks besar/batas UI), larangan data fiktif, serta reflow mobile `>= 44px` target sentuh.
 
-**Pipeline Produksi Aset Lokal:** Ikon kustom dan ilustrasi vektor teknis dibuat di **ArtCraft VectorCraft**, lalu dirakit bersama komponen UI, variabel warna, dan prototyping interaktif di **ArtCraft FigCraft** (`.figcraft` + ekspor `.fig` + PNG 2×).
+**Pipeline Produksi Aset Lokal:** Ikon kustom dan komponen antarmuka dirakit bersama variabel warna dan token desain dalam paket UI kit lokal (`docs/ui-designs/`, disertai ekspor `.fig` dan pratinjau PNG).
 
 ---
 
@@ -106,4 +106,4 @@ Ketiga papan konsep visual disimpan di `docs/ui-designs/directions/`:
 2. `direction-b-warm-editorial.png` (Warm Editorial Commerce)
 3. `direction-c-obsidian-daylight.png` (Obsidian POS + Daylight WMS)
 
-Setelah arah desain dipilih, aturan visualnya akan dikunci dalam file `DESIGN.md` di root repo dan seluruh 5 layar FigCraft (`stockvera-uiux.figcraft` + `.fig` + PNG + ikon VectorCraft) akan dibangun ulang mengikuti arah tersebut.
+Setelah arah desain dipilih, aturan visualnya akan dikunci dalam file `DESIGN.md` di root repo dan seluruh layar UI kit (`stockvera-uiux.figcraft`, `.fig`, dan pratinjau PNG) akan diselaraskan mengikuti arah tersebut.

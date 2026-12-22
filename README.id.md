@@ -13,6 +13,7 @@
     <img src="https://img.shields.io/badge/Go-1.24-00ADD8" alt="Go 1.24" />
     <img src="https://img.shields.io/badge/PostgreSQL-17_FORCE_RLS-4169E1" alt="PostgreSQL 17 FORCE RLS" />
     <img src="https://img.shields.io/badge/Next.js-15-111827" alt="Next.js 15" />
+    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-2563EB" alt="Apache 2.0 License" /></a>
   </p>
 
   <p>
@@ -116,5 +117,7 @@ pnpm --filter @stockvera/pos dev          # http://localhost:3001
 - **Aplikasi Live:** [stockvera.dealnu.web.id](https://stockvera.dealnu.web.id)
 - **Dokumentasi Teknis (EN):** [docs/TECHNICAL.md](./docs/TECHNICAL.md)
 - **Sistem Desain:** [DESIGN.md](./DESIGN.md)
+- **Lisensi:** Apache 2.0 ([LICENSE](./LICENSE))
+- **Kebijakan Keamanan:** [SECURITY.md](./SECURITY.md)
 - **Ringkasan Bahasa Inggris:** [README.md](./README.md)
 - **Arsip Spesifikasi Lengkap:** [`docs/`](./docs/) (`01-research-and-architecture-decision.md` hingga `10-ux-scale-audit-and-ai-roadmap.md`, `brand-assets/`, `ui-designs/`)

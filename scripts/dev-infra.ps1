@@ -1,26 +1,40 @@
 param(
     [Parameter(Position = 0)]
     [ValidateSet("up", "down", "status", "logs", "psql")]
-    [string]$Action = "status"
+    [string]$Action = "status",
+    [string]$WslDistro = ""
 )
 
-$ComposeFile = "/mnt/d/Projects/TheG/infra/docker/docker-compose.dev.yml"
-$Distro = "Ubuntu-26.04"
+$RepoComposePath = (Resolve-Path (Join-Path $PSScriptRoot "..\infra\docker\docker-compose.dev.yml")).Path
+
+function Invoke-DockerCompose {
+    param([string[]]$ComposeArgs)
+    if ($WslDistro) {
+        $wslPath = ($RepoComposePath -replace '\\', '/') -replace '^([A-Za-z]):', { '/mnt/' + $_.Groups[1].Value.ToLower() }
+        wsl -d $WslDistro -- docker compose -f $wslPath @ComposeArgs
+    } else {
+        docker compose -f $RepoComposePath @ComposeArgs
+    }
+}
 
 switch ($Action) {
     "up" {
-        wsl -d $Distro -- docker compose -f $ComposeFile up -d
+        Invoke-DockerCompose @("up", "-d")
     }
     "down" {
-        wsl -d $Distro -- docker compose -f $ComposeFile down
+        Invoke-DockerCompose @("down")
     }
     "status" {
-        wsl -d $Distro -- docker compose -f $ComposeFile ps
+        Invoke-DockerCompose @("ps")
     }
     "logs" {
-        wsl -d $Distro -- docker compose -f $ComposeFile logs -f --tail=100
+        Invoke-DockerCompose @("logs", "-f", "--tail=100")
     }
     "psql" {
-        wsl -d $Distro -- docker exec -it stockvera-postgres psql -U stockvera_admin -d stockvera_dev
+        if ($WslDistro) {
+            wsl -d $WslDistro -- docker exec -it stockvera-postgres psql -U stockvera_admin -d stockvera_dev
+        } else {
+            docker exec -it stockvera-postgres psql -U stockvera_admin -d stockvera_dev
+        }
     }
 }
