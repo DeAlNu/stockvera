@@ -1,53 +1,120 @@
-# Stockvera: Composable Multi-Tenant WMS & Offline-First POS SaaS
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/brand-assets/stockvera-logo-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./docs/brand-assets/stockvera-logo-light.svg" />
+    <img alt="Stockvera" src="./docs/brand-assets/stockvera-logo-light.svg" width="260" />
+  </picture>
 
-> **Dokumentasi Arsitektur, Riset Pasar, PRD, Brand Identity & Rancangan Teknis Standar Produksi**  
-> **Brand Status:** Locked to **Stockvera** *(lihat detail visual, i18n `en`/`id`, dan skema harga di dokumen `08`)*
+  <p><strong>Every unit accounted for. Warehouse to counter, always in sync.</strong></p>
 
-**Stockvera** adalah platform SaaS untuk operasional **Retail, Minimarket, serta Grosir & Eceran** di Indonesia dan global yang memadukan **Sistem Gudang (WMS)** dan **Kasir (POS Offline-First)** di atas satu **Unified Immutable Stock Ledger**. Modul **WMS** dan **POS** dapat diaktifkan secara **terpisah (standalone)** maupun **bundling (unified)** per tenant, serta tetap terbuka melalui **Public REST API & HMAC Webhooks**.
+  <p>
+    <a href="https://stockvera.dealnu.web.id"><img src="https://img.shields.io/badge/Live_Demo-stockvera.dealnu.web.id-1D4ED8" alt="Live Demo" /></a>
+    <a href="https://github.com/DeAlNu/stockvera/actions/workflows/ci.yml"><img src="https://github.com/DeAlNu/stockvera/actions/workflows/ci.yml/badge.svg" alt="CI Status" /></a>
+    <img src="https://img.shields.io/badge/Go-1.24-00ADD8" alt="Go 1.24" />
+    <img src="https://img.shields.io/badge/PostgreSQL-17_FORCE_RLS-4169E1" alt="PostgreSQL 17 FORCE RLS" />
+    <img src="https://img.shields.io/badge/Next.js-15-111827" alt="Next.js 15" />
+  </p>
 
----
-
-## Ringkasan Keputusan Arsitektur (Executive Summary)
-
-1. **Terpisah vs Built-In -> Composable Modular Monolith:**  
-   - **Bukan** 2 sistem/database terpisah (rawan *inventory drift*, duplikasi SKU, dan biaya *reconciliation* mahal).
-   - **Bukan** monolith kaku (kasir ikut melambat saat gudang mengolah laporan).
-   - **Solusi:** 1 Go Modular Monolith (`core/iam`, `core/catalog`, `core/inventory`, `wms`, `pos`, `finance`, `integration`) + 1 PostgreSQL SSOT dengan **Row-Level Security (RLS)** + **2 Aplikasi Klien Teroptimasi** (*Backoffice/WMS Web* dan *Offline-First POS PWA*).
-2. **Standar Akuntansi Stok & HPP:** Append-only `stock_ledger` + `stock_balances` dengan **Moving Weighted Average Cost (WAC)** serta dukungan native **Multi-Satuan (Dus/Pack/Pcs)** dan **Harga Bertingkat Grosir**.
-3. **Kepatuhan Pajak Indonesia (PMK 131/2024):** Tax engine mendukung profil PPN 12% dengan DPP Nilai Lain 11/12 (efektif **11%** untuk retail umum), **12%** untuk barang mewah (PPnBM), serta Non-PKP (0%), baik mode *Tax-Inclusive* maupun *Tax-Exclusive*.
-4. **Tech Stack:**
-   - **Backend:** Go 1.24+ (`chi/v5`, `pgx/v5`, `sqlc`, `goose`, `log/slog`) + Go Local Print Bridge.
-   - **Database & Cache:** PostgreSQL 17 (UUIDv7, RLS, Transactional Outbox) + Redis 7.
-   - **Frontend:** Next.js 15 (React 19, TypeScript, Tailwind CSS, shadcn/ui) + POS PWA (Dexie.js IndexedDB + Serwist Service Worker + WebUSB/WebSerial ESC/POS).
-
----
-
-## Indeks Dokumentasi
-
-| No | Dokumen | Ringkasan Isi |
-| :---: | :--- | :--- |
-| 01 | [01-research-and-architecture-decision.md](./docs/01-research-and-architecture-decision.md) | Riset kompetitor Indonesia (Jubelio, Accurate, Olsera, Majoo, Moka), ADR-001 s/d ADR-004 (Modular Monolith, Multi-tenancy RLS, WAC Ledger, Tech Stack) |
-| 02 | [02-prd.md](./docs/02-prd.md) | Product Vision, KPI, SaaS Entitlement Matrix, 7 Persona & RBAC, Functional Requirements (`FR-CORE`, `FR-WMS`, `FR-POS`, `FR-FIN`, `FR-INT`), NFR & Scope v1.0/v1.5/v2.0 |
-| 03 | [03-system-architecture.md](./docs/03-system-architecture.md) | Diagram C4 (Context, Container, Bounded Context), Struktur Monorepo, Anti-Deadlock Row Locking, Idempotency, Transactional Outbox, Hardware ESC/POS, Observability |
-| 04 | [04-database-design.md](./docs/04-database-design.md) | ERD lengkap, Production PostgreSQL 17 DDL, RLS Policy Template, Simulasi Numerik Stock Ledger & WAC HPP, Strategi Indexing & Partitioning |
-| 05 | [05-offline-sync-and-api-spec.md](./docs/05-offline-sync-and-api-spec.md) | Skema IndexedDB (50K SKU), Protokol Pull Delta & Push FIFO Idempoten, Matriks Resolusi Konflik Offline, RFC 7807 Error, REST API `/v1` & Webhook HMAC-SHA256 |
-| 06 | [06-ui-ux-and-workflows.md](./docs/06-ui-ux-and-workflows.md) | Diagram Alur (PO->GRN, Transfer `IN_TRANSIT`, POS QRIS Checkout, Blind Opname), Layar Kasir, Design System & Kit UI/UX FigCraft (`docs/ui-designs/`) |
-| 07 | [07-security-testing-and-roadmap.md](./docs/07-security-testing-and-roadmap.md) | Threat Model Multi-Tenant, Anti-Fraud Kasir, Piramida Testing (Testcontainers, Playwright Offline Chaos, k6), Roadmap 22 Minggu (Phase 0–4), Risk Register & Estimasi Biaya Cloud |
-| 08 | [08-brand-identity-i18n-and-pricing.md](./docs/08-brand-identity-i18n-and-pricing.md) | Riset Nama Brand Global & Collision Screening, Prototipe Logo + Thermal 1-Bit (`docs/brand-assets/`), Sistem Warna WCAG, Lisensi Font SIL OFL, i18n (`en` default + `id`), & Monetisasi (Free/14-Day Trial/Paid) |
-| 09 | [09-ui-ux-research-and-design-directions.md](./docs/09-ui-ux-research-and-design-directions.md) | Audit Desain v1, Teardown 7 Referensi Industri (Square, Shopify POS, Katana, Odoo, Ramp, Mercury), Prinsip Desain 4-Lapis, & 3 Arah Visual Baru (`docs/ui-designs/directions/`) |
-| 10 | [10-ux-scale-audit-and-ai-roadmap.md](./docs/10-ux-scale-audit-and-ai-roadmap.md) | Peta Solusi 21 Poin UX & Skala: Navigasi Indonesia/Help, Skeleton + SWR Loading, Debounce/Sort/Pagination, Audit Staf + Auto-Archive, POS Auto-Offline, Ekspor XLSX, serta Peta Jalan Phase 7-8 (Landing Page & Semi-AI/ML) |
-| Design | [DESIGN.md](./DESIGN.md) & [packages/design-tokens/](./packages/design-tokens/) | Spatial Glass Design Freeze: Two-Layer Rule, Floating Rail, Squircle, 5 preset (`pearl`, `ceramic`, `arctic`, `smoked`, `winter`), `Geist` + `JetBrains Mono`, & WCAG Guardrail |
-| UI | [docs/ui-designs/](./docs/ui-designs/) | File desain `stockvera-uiux.figcraft`, kit 4 tema (`themes/`), 4 papan konsep visual Spatial Glass (`spatial-glass/`), & 3 arah visual awal (`directions/`) |
-| Prototype | [apps/ui-prototype/](./apps/ui-prototype/) | Live Spatial Glass Exploration Studio (`pnpm dev:prototype` di `http://127.0.0.1:4173`: 4 nuansa Spatial Glass, Shell Top Pill/Rail, Radii, Grid/List, Material, Font, POS Offline Sync, WMS Ledger, PDA 390px, Plans, `EN`/`ID`) |
-| Apps | [apps/api/](./apps/api/), [apps/backoffice/](./apps/backoffice/), [apps/pos/](./apps/pos/), [apps/print-bridge/](./apps/print-bridge/), [deploy/prod/](./deploy/prod/) | Go 1.24 Modular Monolith + Outbox Worker + RLS, Go ESC/POS Print Bridge, Next.js 15 Backoffice & Offline POS PWA, Production Compose & k6 |
+  <p>
+    <strong>English (Overview)</strong>
+    &nbsp;|&nbsp;
+    <a href="./README.id.md">Bahasa Indonesia</a>
+    &nbsp;|&nbsp;
+    <a href="./docs/TECHNICAL.md">Technical Deep Dive (For Engineers)</a>
+  </p>
+</div>
 
 ---
 
-## Status Implementasi: Phase 0-5 (v1.5) Aktif -> Produksi Live
+## About This Project
 
-- **Phase 0 (Foundation):** Selesai (`DESIGN.md` Spatial Glass, `Geist` + `JetBrains Mono`, Docker PostgreSQL 17 + Redis 7, Auth Argon2id/JWT + RLS, Next.js 15 App Shells).
-- **Phase 1 (Core & Ledger):** Selesai (Migrasi `00003` + kunci immutabilitas `00004`, `core/tax` PMK 131/2024, `core/catalog` Multi-UoM/Barcode/Tier Pricing/Bulk CSV, `core/inventory.LedgerService` Moving WAC desimal eksak + deterministic locking teruji 50 worker concurrency, serta portal `/catalog` & `/inventory`).
-- **Phase 2 (WMS Module):** Selesai (Migrasi `00005` + `internal/wms`: Suppliers, PO, Partial GRN + Landed Cost, Transfers `IN_TRANSIT` & discrepancy, Blind Stock Opname + Approval, Reorder Alerts, serta portal `/wms` & Mobile PDA `/wms/pda` teruji `390x844` mobile & PostgreSQL RLS).
-- **Phase 3 (Offline-First POS PWA):** Selesai (Migrasi `00006` + `internal/pos`: Register quotas, Shift Open/Cash Movement/Blind Close, `sync/pull` & idempotent FIFO `sync/push` via `LedgerService`, Argon2id Supervisor PIN Returns, Dynamic QRIS SSE + Sandbox simulator, `packages/escpos` 58mm receipt builder, `apps/print-bridge` CORS/TCP 9100, serta POS PWA `:3001` dengan Dexie IndexedDB & 4 layout kasir teruji E2E Offline Chaos).
-- **Phase 4 (Reports, Billing, Public API, Webhooks & Deployment):** Selesai (Migrasi `00007`, `internal/finance` Margin/ABC & Rekap PPN Coretax CSV, `internal/billing` 5 paket + kuota + invoice, `internal/integration` API Keys SHA-256 + HMAC-SHA256 Outbox Worker + `/v1/public/*`, portal `/reports`, `/billing`, `/settings/integrations`, paket produksi `deploy/prod/` port `127.0.0.1:8084` -> `stockvera.dealnu.web.id`, dan skrip beban `tests/load/pos_wms_k6.js`).
-- **Phase 5 (v1.5 Advanced Modules & Live Simulation Seeder):** Selesai (Migrasi `00009` RLS, `core/team` manajemen staf RBAC + Supervisor PIN + batas kursi paket, `wms` FEFO Expiry Batch & Consumption, `integration` Omnichannel Marketplace Connectors untuk Shopee/Tokopedia/TikTok/WooCommerce dengan safety buffer + outbox event, serta `internal/demo` idempotent 1-click store simulation seeder).
+**Stockvera** is an end-to-end engineering portfolio project combining a multi-tenant **Warehouse Management System (WMS)** and an **Offline-First Point of Sale (POS) PWA** on top of a single append-only inventory ledger.
+
+Disconnected warehouse and cashier tools drift out of sync, duplicate SKUs, and require manual reconciliation. Rigid monoliths slow down checkout counters whenever backoffice reports run. Stockvera takes a middle path: one **Go 1.24 modular monolith** backed by **PostgreSQL 17 with Row-Level Security (RLS)** and **Redis 7**, paired with two role-focused Next.js 15 web applications (**Backoffice/WMS** and **POS PWA**).
+
+This project is built and operated live as a portfolio showcase by [DeAlNu](https://dealnu.web.id), running on a production VPS behind TLS reverse proxy with automated GitHub Actions quality gates.
+
+## Live Interactive Demo
+
+Try the running system directly without installing anything locally. The public **DemoMart Nusantara** workspace simulates a 3-store minimarket chain and supports passwordless one-click role switching.
+
+| Surface | URL | What to Explore |
+| :--- | :--- | :--- |
+| **Landing & Architecture Showcase** | [stockvera.dealnu.web.id](https://stockvera.dealnu.web.id) | Overview, live theme swatches, interactive architecture walkthrough |
+| **Backoffice & WMS (1-Click Demo)** | [stockvera.dealnu.web.id/login](https://stockvera.dealnu.web.id/login) | Passwordless login as Owner, Manager, Warehouse, Cashier, or Accountant |
+| **Offline-First POS Terminal** | [stockvera.dealnu.web.id/pos](https://stockvera.dealnu.web.id/pos) | Installable cashier PWA, 4 product layouts, offline queue, receipt builder |
+
+Pre-seeded **DemoMart Nusantara** dataset:
+
+- **40** SKUs with multi-UoM conversions, barcodes, and tiered wholesale pricing
+- **7** locations (central warehouse, transit hubs, and 3 retail stores)
+- **6** staff accounts across `OWNER`, `MANAGER`, `WAREHOUSE`, `ACCOUNTANT`, and `CASHIER` roles
+- **14** active expiry batches tracked under FEFO
+- **48** completed retail orders across 30 days
+- **3** omnichannel marketplace connectors
+
+## Core Capabilities
+
+| Area | Highlights |
+| :--- | :--- |
+| **Warehouse & Inventory** | Multi-location balances, purchase orders to partial GRN with landed cost, `IN_TRANSIT` inter-branch transfers, blind stock opname with approval, FEFO expiry batches, reorder alerts, multi-UoM (box/pack/pcs), and tiered wholesale pricing |
+| **Offline-First POS PWA** | IndexedDB local catalog and queue (Dexie 4), installable Service Worker, 4 configurable product layouts, shift open/cash movement/blind close, dynamic QRIS SSE sandbox, supervisor PIN returns, and 58mm ESC/POS local print bridge |
+| **Live Analytics & Compliance** | Real-time KPI and margin/ABC Pareto analytics, custom date-range filtering, Indonesian PMK 131/2024 VAT (12% x 11/12 = 11% effective) Coretax CSV export, and native `.xlsx` exports |
+| **Spatial Glass UI & Bilingual** | English default and Bahasa Indonesia built-in (286 parity-checked keys), 5 theme presets including seasonal Winter Frost, 12 WCAG-guardrailed glass templates, `Geist` + `JetBrains Mono` typography with `tabular-nums` |
+| **Security & Audit** | PostgreSQL `FORCE ROW LEVEL SECURITY`, immutable `stock_ledger`, strict RBAC role hierarchy, memory-only JWT access tokens with separated Backoffice/POS cookies, SSRF-hardened webhooks, and owner-only staff audit log with archival |
+
+## System Overview
+
+```mermaid
+flowchart LR
+  Backoffice["Backoffice & WMS Web\n(Next.js 15)"]
+  POS["Offline-First POS PWA\n(Next.js 15 + Dexie 4)"]
+  Edge["Caddy Reverse Proxy\n(TLS + Security Headers)"]
+  API["Go 1.24 Modular Monolith\n(API + Outbox Worker)"]
+  PG[("PostgreSQL 17\nFORCE RLS + Immutable Ledger")]
+  Redis[("Redis 7\nRate Limits + JTI Denylist")]
+
+  Backoffice --> Edge
+  POS --> Edge
+  Edge --> API
+  API --> PG
+  API --> Redis
+```
+
+> **For Engineers & Technical Reviewers**
+>
+> Looking for database internals, security threat modeling, concurrency locking, offline sync protocols, REST routes, CI gates, or VPS resource budgets?
+>
+> Read the full engineering specification in **[docs/TECHNICAL.md](./docs/TECHNICAL.md)**.
+> It covers PostgreSQL 17 `FORCE RLS` & composite tenant FKs (`00001`..`00012`), `inventory.LedgerService` deadlock-free locking and Moving WAC math, exact `shopspring/decimal` precision, idempotent POS sync invariants, v1.9 SSRF/JWT/RBAC hardening, and the complete API surface map.
+
+## Quick Start (Local Development)
+
+Prerequisites: **Go 1.24+**, **Node.js 22+**, **pnpm 10+**, **Docker**, and **Goose CLI**.
+
+```bash
+# 1. Install workspace dependencies
+pnpm install
+
+# 2. Start local PostgreSQL 17 and Redis 7
+pnpm dev:infra:up
+
+# 3. Apply database migrations (00001..00012)
+goose -dir apps/api/migrations postgres "$DB_ADMIN_URL" up
+
+# 4. Run the Go API server
+pnpm dev:api
+
+# 5. Start the two Next.js 15 clients (in separate terminals)
+pnpm --filter @stockvera/backoffice dev   # http://localhost:3000
+pnpm --filter @stockvera/pos dev          # http://localhost:3001
+```
+
+## Author & Documentation
+
+- **Portfolio Site:** [dealnu.web.id](https://dealnu.web.id)
+- **Live Application:** [stockvera.dealnu.web.id](https://stockvera.dealnu.web.id)
+- **Technical Deep Dive:** [docs/TECHNICAL.md](./docs/TECHNICAL.md)
+- **Design System:** [DESIGN.md](./DESIGN.md)
+- **Indonesian Overview:** [README.id.md](./README.id.md)
+- **Design & Spec Archive:** [`docs/`](./docs/) (`01-research-and-architecture-decision.md` through `10-ux-scale-audit-and-ai-roadmap.md`, `brand-assets/`, `ui-designs/`)
