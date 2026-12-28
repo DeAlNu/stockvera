@@ -17,6 +17,7 @@ import {
   type MarginABCReport,
 } from "@/lib/api";
 import { exportToCSV, exportToXLSX } from "@/lib/export";
+import { fmtMoney } from "@/lib/format";
 import { localizeCategory } from "@/lib/localize";
 
 function defaultDates(): { from: string; to: string } {
@@ -26,16 +27,6 @@ function defaultDates(): { from: string; to: string } {
     from: past.toISOString().slice(0, 10),
     to: now.toISOString().slice(0, 10),
   };
-}
-
-function fmtMoney(raw: string, currencyCode: string): string {
-  const num = Number.parseFloat(raw || "0");
-  if (!Number.isFinite(num)) return raw;
-  const formatted = num.toLocaleString("en-US", {
-    minimumFractionDigits: currencyCode === "IDR" ? 0 : 2,
-    maximumFractionDigits: 2,
-  });
-  return currencyCode === "IDR" ? `Rp${formatted}` : `${currencyCode} ${formatted}`;
 }
 
 export default function ReportsPage() {

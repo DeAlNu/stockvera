@@ -16,14 +16,8 @@ import {
   type LocationItem,
 } from "@/lib/api";
 import { exportToCSV, exportToXLSX } from "@/lib/export";
+import { fmtMoney } from "@/lib/format";
 import { localizeCategory, localizeMovementType, localizePaymentMethod } from "@/lib/localize";
-
-function fmtMoney(raw: string | number, currency: string): string {
-  const n = typeof raw === "number" ? raw : Number.parseFloat(raw || "0");
-  if (!Number.isFinite(n)) return String(raw);
-  const f = n.toLocaleString("en-US", { minimumFractionDigits: currency === "IDR" ? 0 : 2, maximumFractionDigits: 2 });
-  return currency === "IDR" ? `Rp${f}` : `${currency} ${f}`;
-}
 
 function isoDaysAgo(days: number): string {
   const d = new Date();

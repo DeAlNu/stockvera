@@ -13,17 +13,8 @@ import {
   type DashboardSummary,
   type DemoSeedResult,
 } from "@/lib/api";
+import { fmtMoney } from "@/lib/format";
 import { localizeCategory, localizeMovementType } from "@/lib/localize";
-
-function fmtMoney(raw: string | number, currencyCode: string): string {
-  const num = typeof raw === "number" ? raw : Number.parseFloat(raw || "0");
-  if (!Number.isFinite(num)) return String(raw);
-  const formatted = num.toLocaleString("en-US", {
-    minimumFractionDigits: currencyCode === "IDR" ? 0 : 2,
-    maximumFractionDigits: 2,
-  });
-  return currencyCode === "IDR" ? `Rp${formatted}` : `${currencyCode} ${formatted}`;
-}
 
 type TooltipContent =
   | { kind: "day"; idx: number }
