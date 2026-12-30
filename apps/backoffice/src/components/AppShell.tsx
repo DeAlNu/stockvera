@@ -1,8 +1,9 @@
 "use client";
 
+import type { ThemePreset } from "@stockvera/design-tokens/wcag-guardrail";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAppearance } from "@/components/AppearanceProvider";
 import { NavIcon, type NavIconName } from "@/components/NavIcons";
 import { OnboardingTour } from "@/components/OnboardingTour";
@@ -18,18 +19,36 @@ interface NavItem {
   icon: NavIconName;
 }
 
+interface CmdItem {
+  id: string;
+  label: string;
+  hint: string;
+  keywords: string;
+  run: () => void;
+}
+
+const CMD_THEMES: Array<{ key: ThemePreset; label: string }> = [
+  { key: "pearl", label: "Pearl" },
+  { key: "ceramic", label: "Ceramic" },
+  { key: "arctic", label: "Arctic" },
+  { key: "smoked", label: "Smoked" },
+  { key: "winter", label: "Winter Frost" },
+];
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { dict, locale, toggleLocale, appearance, session, signOut, workspaceSettings } = useAppearance();
+  const { dict, locale, toggleLocale, appearance, applyAppearanceLocal, session, signOut, workspaceSettings } = useAppearance();
   const isID = locale === "id";
 
   const [burgerOpen, setBurgerOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState("");
+  const [cmdIndex, setCmdIndex] = useState(0);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [isCompact, setIsCompact] = useState(false);
+  const cmdItemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const railRef = useRef<HTMLDivElement>(null);
   const railItemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
@@ -147,22 +166,123 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     });
   }, [activeItem.href, appearance.nav_shell, locale, navItems.length, isCompact]);
 
-  const cmdTargets = useMemo(() => {
-    const extras = [
-      { href: "/settings/appearance", label: isID ? "Tema, Kaca & Warna" : "Appearance & Glass Studio" },
-      { href: "/team", label: isID ? "Tim & Hak Akses (RBAC)" : "Team & Access Control" },
-      { href: "/settings/audit", label: isID ? "Log Aktivitas Staf (Owner)" : "Staff Activity Audit Log" },
-      { href: "/settings/integrations", label: isID ? "API & Marketplace" : "API & Marketplaces" },
-      { href: "/", label: isID ? "Halaman Profil & Showcase" : "Product Landing & Showcase" },
+  const cmdTargets: CmdItem[] = useMemo(() => {
+    const role = session?.user?.role_code;
+    const isOwner = role === "OWNER";
+    const isManagerOrOwner = role === "OWNER" || role === "MANAGER";
+    const canOpenPos = !role || role === "OWNER" || role === "MANAGER" || role === "CASHIER";
+    const posUrl = process.env.NEXT_PUBLIC_POS_URL ?? "/pos";
+
+    const routeItems: CmdItem[] = [
+      ...navItems.map((n) => ({
+        id: `nav:${n.href}`,
+        label: n.label,
+        hint: n.href,
+        keywords: `${n.label} ${n.short} ${n.href}`,
+        run: () => router.push(n.href),
+      })),
+      {
+        id: "nav:/settings/appearance",
+        label: isID ? "Tema, Kaca & Warna" : "Appearance & Glass Studio",
+        hint: "/settings/appearance",
+        keywords: "theme glass color font appearance tema kaca warna huruf",
+        run: () => router.push("/settings/appearance"),
+      },
+      ...(isManagerOrOwner
+        ? [
+            {
+              id: "nav:/team",
+              label: isID ? "Tim & Hak Akses (RBAC)" : "Team & Access Control",
+              hint: "/team",
+              keywords: "team staff user rbac role tim staf akses",
+              run: () => router.push("/team"),
+            },
+            {
+              id: "nav:/settings/integrations",
+              label: isID ? "API & Marketplace" : "API & Marketplaces",
+              hint: "/settings/integrations",
+              keywords: "api webhook key marketplace shopee tokopedia tiktok integrasi",
+              run: () => router.push("/settings/integrations"),
+            },
+          ]
+        : []),
+      ...(isOwner
+        ? [
+            {
+              id: "nav:/settings/audit",
+              label: isID ? "Log Aktivitas Staf (Owner)" : "Staff Activity Audit Log",
+              hint: "/settings/audit",
+              keywords: "audit log activity archive owner riwayat",
+              run: () => router.push("/settings/audit"),
+            },
+          ]
+        : []),
+      {
+        id: "nav:/",
+        label: isID ? "Halaman Profil & Showcase" : "Product Landing & Showcase",
+        hint: "/",
+        keywords: "landing home showcase profile beranda profil",
+        run: () => router.push("/"),
+      },
     ];
-    const all = [
-      ...navItems.map((n) => ({ href: n.href, label: n.label })),
-      ...extras,
+
+    const actionItems: CmdItem[] = [
+      ...(canOpenPos
+        ? [
+            {
+              id: "action:pos",
+              label: isID ? "Buka Terminal Kasir (POS)" : "Open POS Terminal",
+              hint: isID ? "Aksi · /pos" : "Action · /pos",
+              keywords: "pos cashier terminal kasir offline pwa",
+              run: () => window.location.assign(posUrl),
+            },
+          ]
+        : []),
+      {
+        id: "action:locale",
+        label: isID ? "Ganti Bahasa ke English" : "Switch Language to Bahasa Indonesia",
+        hint: isID ? "Aksi · ID -> EN" : "Action · EN -> ID",
+        keywords: "language locale bahasa english indonesia en id i18n",
+        run: () => toggleLocale(),
+      },
+      ...CMD_THEMES.map((t) => {
+        const active = appearance.theme_preset === t.key;
+        return {
+          id: `theme:${t.key}`,
+          label: isID ? `Ganti Tema: ${t.label}` : `Switch Theme: ${t.label}`,
+          hint: active ? (isID ? "Aktif" : "Active") : isID ? "Tema" : "Theme",
+          keywords: `theme preset color tema ${t.key} ${t.label}`,
+          run: () => applyAppearanceLocal({ ...appearance, theme_preset: t.key }),
+        };
+      }),
     ];
+
+    const all = [...routeItems, ...actionItems];
     const q = cmdQuery.trim().toLowerCase();
     if (!q) return all;
-    return all.filter((item) => item.label.toLowerCase().includes(q) || item.href.toLowerCase().includes(q));
-  }, [navItems, cmdQuery, isID]);
+    return all.filter(
+      (item) =>
+        item.label.toLowerCase().includes(q) ||
+        item.hint.toLowerCase().includes(q) ||
+        item.keywords.toLowerCase().includes(q),
+    );
+  }, [navItems, cmdQuery, isID, session?.user?.role_code, appearance, applyAppearanceLocal, router, toggleLocale]);
+
+  const executeCmd = useCallback((item: CmdItem) => {
+    setCmdOpen(false);
+    setCmdQuery("");
+    setCmdIndex(0);
+    item.run();
+  }, []);
+
+  useEffect(() => {
+    setCmdIndex(0);
+  }, [cmdQuery, cmdOpen]);
+
+  useEffect(() => {
+    if (!cmdOpen) return;
+    cmdItemRefs.current[cmdIndex]?.scrollIntoView({ block: "nearest" });
+  }, [cmdIndex, cmdOpen]);
 
   async function handleSignOut() {
     setLogoutConfirmOpen(false);
@@ -404,37 +524,75 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Quick Jump Command Palette (Ctrl+K) */}
       {cmdOpen ? (
-        <div className="sv-tour-backdrop" role="dialog" aria-modal="true" onClick={() => setCmdOpen(false)}>
-          <div className="sv-tour-modal" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+        <div
+          className="sv-tour-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={isID ? "Palet Perintah Cepat" : "Quick Jump Command Palette"}
+          onClick={() => setCmdOpen(false)}
+        >
+          <div className="sv-tour-modal" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
             <input
               type="text"
               className="sv-input"
               autoFocus
-              placeholder={isID ? "Cari halaman atau pengaturan..." : "Jump to any page or setting..."}
+              aria-label={isID ? "Cari halaman atau perintah cepat" : "Search pages or quick actions"}
+              placeholder={isID ? "Cari halaman, tema, atau aksi cepat..." : "Jump to a page, theme, or quick action..."}
               value={cmdQuery}
               onChange={(e) => setCmdQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  if (cmdTargets.length > 0) setCmdIndex((prev) => (prev + 1) % cmdTargets.length);
+                } else if (e.key === "ArrowUp") {
+                  e.preventDefault();
+                  if (cmdTargets.length > 0) setCmdIndex((prev) => (prev - 1 + cmdTargets.length) % cmdTargets.length);
+                } else if (e.key === "Enter") {
+                  const selected = cmdTargets[cmdIndex];
+                  if (selected) {
+                    e.preventDefault();
+                    executeCmd(selected);
+                  }
+                }
+              }}
             />
-            <div style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 280, overflowY: "auto" }}>
-              {cmdTargets.map((t) => (
-                <button
-                  key={t.href}
-                  type="button"
-                  className="sv-select-option"
-                  onClick={() => {
-                    setCmdOpen(false);
-                    setCmdQuery("");
-                    router.push(t.href);
-                  }}
-                >
-                  <strong>{t.label}</strong>
-                  <span className="sv-mono sv-muted" style={{ fontSize: 11 }}>{t.href}</span>
-                </button>
-              ))}
+            <div
+              role="listbox"
+              aria-label={isID ? "Hasil perintah" : "Command results"}
+              style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 300, overflowY: "auto" }}
+            >
+              {cmdTargets.map((t, idx) => {
+                const highlighted = idx === cmdIndex;
+                return (
+                  <button
+                    key={t.id}
+                    ref={(node) => {
+                      cmdItemRefs.current[idx] = node;
+                    }}
+                    type="button"
+                    role="option"
+                    aria-selected={highlighted}
+                    className={`sv-select-option ${highlighted ? "is-highlighted" : ""}`}
+                    onMouseEnter={() => setCmdIndex(idx)}
+                    onClick={() => executeCmd(t)}
+                  >
+                    <strong>{t.label}</strong>
+                    <span className="sv-mono sv-muted" style={{ fontSize: 11 }}>{t.hint}</span>
+                  </button>
+                );
+              })}
               {cmdTargets.length === 0 ? (
                 <div className="sv-muted" style={{ padding: 10 }}>
-                  {isID ? "Tidak ada menu yang cocok." : "No matching pages."}
+                  {isID ? "Tidak ada menu atau aksi yang cocok." : "No matching pages or actions."}
                 </div>
               ) : null}
+            </div>
+            <div
+              className="sv-muted sv-mono"
+              style={{ fontSize: 11, display: "flex", justifyContent: "space-between", borderTop: "1px solid var(--sv-border)", paddingTop: 8 }}
+            >
+              <span>{isID ? "↑↓ Pilih · Enter Buka · Esc Tutup" : "↑↓ Navigate · Enter Open · Esc Close"}</span>
+              <span>{cmdTargets.length}</span>
             </div>
           </div>
         </div>
